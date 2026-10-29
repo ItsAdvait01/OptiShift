@@ -1,14 +1,19 @@
 // Schedule page tests (P05): authoritative current-schedule flow.
 // The page must render the backend-stored schedule (not the POST echo) and
 // must keep a valid schedule visible when a later run is infeasible.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Schedule from './Schedule';
 import {
   getCurrentSchedule,
   getEmployees,
+  getPublishedSchedule,
+  getScheduleVersions,
+  getWorkspace,
   optimizeSchedule,
+  publishSchedule,
+  downloadPublishedSchedule,
 } from '../api';
 import { toDateStr } from '../schedule';
 import type { CurrentSchedule, Employee } from '../types';
@@ -19,13 +24,27 @@ vi.mock('../api', async (importOriginal) => {
     ...actual,
     getEmployees: vi.fn(),
     getCurrentSchedule: vi.fn(),
+    getPublishedSchedule: vi.fn(),
+    getScheduleVersions: vi.fn(),
+    getWorkspace: vi.fn(),
     optimizeSchedule: vi.fn(),
+    publishSchedule: vi.fn(),
+    downloadPublishedSchedule: vi.fn(),
   };
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const mockedGetEmployees = vi.mocked(getEmployees);
 const mockedGetSchedule = vi.mocked(getCurrentSchedule);
+const mockedGetPublished = vi.mocked(getPublishedSchedule);
+const mockedGetVersions = vi.mocked(getScheduleVersions);
+const mockedGetWorkspace = vi.mocked(getWorkspace);
 const mockedOptimize = vi.mocked(optimizeSchedule);
+const mockedPublish = vi.mocked(publishSchedule);
 
 function employee(): Employee {
   return {
@@ -50,7 +69,8 @@ function scheduleFor(dateStr: string, id = 'sched-1'): CurrentSchedule {
     ],
     shifts: [
       {
-        id: `m-${dateStr}`,
+         id: `m-${dateStr}`,
+         template_id: null,
         name: 'Morning',
         shift_date: dateStr,
         start_time: '08:00:00',
@@ -63,8 +83,10 @@ function scheduleFor(dateStr: string, id = 'sched-1'): CurrentSchedule {
       {
         id: 'req-1',
         shift_id: `m-${dateStr}`,
-        min_employees: 1,
-        required_skills: [],
+         min_employees: 1,
+         required_skills: [],
+         minimum_roles: {},
+         minimum_skills: {},
       },
     ],
     metrics: {
@@ -93,12 +115,25 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedGetPublished.mockResolvedValue({ has_published: false, publication: null });
+  mockedGetVersions.mockResolvedValue([]);
+  mockedGetWorkspace.mockResolvedValue({
+    id: 'workspace-1', name: 'Test Workspace', location: 'Mumbai', timezone: 'Asia/Kolkata', currency: 'INR',
+    created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z',
+  });
+  mockedPublish.mockResolvedValue({
+    already_published: false,
+    publication: {
+      version: { id: 'version-1', version: 1, schedule_id: 'sched-1', published_at: new Date().toISOString(), published_by_user_id: null, published_by_name: 'Local development', is_current: true },
+      schedule: scheduleFor('2026-10-05'),
+    },
+  });
 });
 
 describe('Schedule with no current schedule', () => {
   it('shows the build empty state', async () => {
     mockedGetEmployees.mockResolvedValue([employee()]);
-    mockedGetSchedule.mockResolvedValue({ has_schedule: false, schedule: null });
+     mockedGetSchedule.mockResolvedValue({ has_schedule: false, schedule: null, is_stale: false });
     renderPage();
 
     expect(
@@ -108,12 +143,45 @@ describe('Schedule with no current schedule', () => {
 });
 
 describe('Schedule with a current schedule', () => {
+  it('renders live coverage and inspects an assignment using the saved requirement', async () => {
+    const today = toDateStr(new Date());
+    mockedGetEmployees.mockResolvedValue([employee()]);
+    mockedGetSchedule.mockResolvedValue({ has_schedule: true, schedule: scheduleFor(today), is_stale: false });
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Coverage' }));
+    expect(screen.getByRole('region', { name: 'Staffing coverage' })).toHaveTextContent('1 / 1 assigned');
+    fireEvent.click(screen.getByRole('tab', { name: 'Grid' }));
+    fireEvent.click(screen.getByTitle('Morning: minimum 1 staff'));
+    expect(screen.getByRole('heading', { name: 'Selected shift' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Coverage inspector' })).toHaveTextContent('1 people');
+  });
+
+  it('downloads only the published CSV even when the current draft is newer', async () => {
+    const today = toDateStr(new Date());
+    const published = scheduleFor(today, 'published-schedule');
+    mockedGetEmployees.mockResolvedValue([employee()]);
+    mockedGetSchedule.mockResolvedValue({ has_schedule: true, schedule: scheduleFor(today, 'new-draft'), is_stale: false });
+    mockedGetPublished.mockResolvedValue({ has_published: true, publication: { schedule: published, version: { id: 'v1', version: 1, schedule_id: published.id, published_at: new Date().toISOString(), published_by_name: 'Owner', published_by_user_id: 'u1', is_current: true } } });
+    const createObjectURL = vi.fn().mockReturnValue('blob:published-csv');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.mocked(downloadPublishedSchedule).mockResolvedValue(new Blob(['csv'], { type: 'text/csv' }));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Export CSV' }));
+    expect(await screen.findByText('Published schedule CSV downloaded.')).toBeInTheDocument();
+    expect(downloadPublishedSchedule).toHaveBeenCalledWith();
+    expect(click).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:published-csv');
+  });
+
   it('renders the stored roster, metrics, and generated time', async () => {
     const today = toDateStr(new Date());
     mockedGetEmployees.mockResolvedValue([employee()]);
-    mockedGetSchedule.mockResolvedValue({
-      has_schedule: true,
-      schedule: scheduleFor(today),
+     mockedGetSchedule.mockResolvedValue({
+       has_schedule: true,
+       schedule: scheduleFor(today),
+       is_stale: false,
     });
     renderPage();
 
@@ -123,6 +191,56 @@ describe('Schedule with a current schedule', () => {
     expect(screen.getByText(/Last built/)).toBeInTheDocument();
     expect(screen.getByText('Why this schedule')).toBeInTheDocument();
   });
+
+  it('switches to a weekly calendar view without changing the backend schedule source', async () => {
+    const today = toDateStr(new Date());
+    mockedGetEmployees.mockResolvedValue([employee()]);
+    mockedGetSchedule.mockResolvedValue({ has_schedule: true, schedule: scheduleFor(today), is_stale: false });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Calendar' }));
+    expect(screen.getByRole('region', { name: 'Schedule calendar' })).toBeInTheDocument();
+    expect(screen.getByText('Morning')).toBeInTheDocument();
+  });
+
+  it('publishes a fresh generated schedule explicitly', async () => {
+    const today = toDateStr(new Date());
+    mockedGetEmployees.mockResolvedValue([employee()]);
+    mockedGetSchedule.mockResolvedValue({ has_schedule: true, schedule: scheduleFor(today), is_stale: false });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish schedule' }));
+    await waitFor(() => expect(mockedPublish).toHaveBeenCalledWith('sched-1'));
+    expect(await screen.findByText(/Schedule published as version 1/)).toBeInTheDocument();
+  });
+
+  it('formats staff cost using the workspace currency instead of a hardcoded symbol', async () => {
+    const today = toDateStr(new Date());
+    mockedGetEmployees.mockResolvedValue([employee()]);
+    mockedGetWorkspace.mockResolvedValue({
+      id: 'workspace-1', name: 'US Workspace', location: 'New York', timezone: 'America/New_York', currency: 'USD',
+      created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z',
+    });
+    mockedGetSchedule.mockResolvedValue({ has_schedule: true, schedule: scheduleFor(today), is_stale: false });
+    renderPage();
+
+    expect(await screen.findByText('$60.00')).toBeInTheDocument();
+    expect(screen.queryByText('₹60.00')).not.toBeInTheDocument();
+  });
+});
+
+describe('Schedule with a stale schedule', () => {
+  it('shows the preserved schedule and a rebuild warning', async () => {
+    const today = toDateStr(new Date());
+    mockedGetEmployees.mockResolvedValue([employee()]);
+    mockedGetSchedule.mockResolvedValue({ has_schedule: true, schedule: scheduleFor(today), is_stale: true });
+    renderPage();
+
+    expect(await screen.findByText(/last valid build/i)).toBeInTheDocument();
+    expect(screen.getByText('This is the last valid schedule. Schedule inputs changed and it should be rebuilt before publishing or relying on it.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Build again' })).toBeInTheDocument();
+    expect(screen.getByText('Morning')).toBeInTheDocument();
+  });
 });
 
 describe('Schedule build flow', () => {
@@ -130,13 +248,18 @@ describe('Schedule build flow', () => {
     const today = toDateStr(new Date());
     mockedGetEmployees.mockResolvedValue([employee()]);
     mockedGetSchedule
-      .mockResolvedValueOnce({ has_schedule: false, schedule: null })
-      .mockResolvedValueOnce({
-        has_schedule: true,
-        schedule: scheduleFor(today, 'sched-2'),
+       .mockResolvedValueOnce({ has_schedule: false, schedule: null, is_stale: false })
+       .mockResolvedValueOnce({
+         has_schedule: true,
+         schedule: scheduleFor(today, 'sched-2'),
+         is_stale: false,
       });
     mockedOptimize.mockResolvedValue({
       status: 'optimal',
+      run_id: 'run-1',
+      schedule_id: 'sched-2',
+      current_schedule_id: 'sched-2',
+      stored_as_current: true,
       assignments: [],
       metrics: null,
       violations: [],
@@ -158,12 +281,17 @@ describe('Schedule build flow', () => {
   it('keeps the previous valid schedule when a run is infeasible', async () => {
     const today = toDateStr(new Date());
     mockedGetEmployees.mockResolvedValue([employee()]);
-    mockedGetSchedule.mockResolvedValue({
-      has_schedule: true,
-      schedule: scheduleFor(today),
+     mockedGetSchedule.mockResolvedValue({
+       has_schedule: true,
+       schedule: scheduleFor(today),
+       is_stale: false,
     });
     mockedOptimize.mockResolvedValue({
       status: 'infeasible',
+      run_id: 'run-2',
+      schedule_id: null,
+      current_schedule_id: 'sched-1',
+      stored_as_current: false,
       assignments: [],
       metrics: null,
       violations: ['Only 1 eligible employee exists for 9 needed.'],

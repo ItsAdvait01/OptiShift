@@ -30,3 +30,26 @@ If you are developing a production application, we recommend enabling type-aware
 ```
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+
+## OptiShift rendered theme regression
+
+With the strict-auth app running, check the **actual user-facing URL**, not just
+a fresh server. This catches stale generated Tailwind colors that jsdom cannot
+measure. It checks Login, owner setup, errors, input/button text, theme switching,
+reload persistence, and desktop/mobile layout; every checked text pair must meet
+4.5:1 contrast.
+
+The check uses an existing Playwright runtime and installed Chrome; it does not
+add or install product dependencies. If Playwright is already resolvable, run
+`npm run test:theme`. Otherwise point to an existing module:
+
+```bash
+PLAYWRIGHT_MODULE="/absolute/path/to/playwright/index.mjs" \
+  THEME_TEST_URL=http://localhost:5173 npm run test:theme
+```
+
+`BROWSER_CHANNEL` defaults to `chrome`. Optional `THEME_SCREENSHOTS` must name an
+existing output directory. The check uses an isolated browser context and mocks
+the invalid-login response; it does not need credentials or modify accounts.
+Always run this after theme/toolchain changes. Vite restarts automatically when
+Tailwind or PostCSS configuration changes to avoid retaining the old palette.

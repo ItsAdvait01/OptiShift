@@ -7,6 +7,7 @@ import {
   getDemoComparison,
   getDemoDataset,
   getEmployees,
+  getWorkspace,
 } from './api';
 import type {
   ComparisonEnvelope,
@@ -14,6 +15,7 @@ import type {
   DemoDataset,
   Employee,
   ScheduleComparison,
+  Workspace,
 } from './types';
 
 export interface EmployeesState {
@@ -46,6 +48,7 @@ export function useEmployees(): EmployeesState {
 
 export interface CurrentScheduleState {
   schedule: CurrentSchedule | null;
+  isStale: boolean;
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
@@ -56,6 +59,7 @@ export interface CurrentScheduleState {
 // is normal (not an error) and reported via schedule === null.
 export function useCurrentSchedule(): CurrentScheduleState {
   const [schedule, setSchedule] = useState<CurrentSchedule | null>(null);
+  const [isStale, setIsStale] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +69,7 @@ export function useCurrentSchedule(): CurrentScheduleState {
     try {
       const res = await getCurrentSchedule();
       setSchedule(res.has_schedule ? res.schedule : null);
+      setIsStale(Boolean(res.has_schedule && res.is_stale));
     } catch (e: unknown) {
       setError(friendlyErrorMessage(e));
     } finally {
@@ -76,7 +81,44 @@ export function useCurrentSchedule(): CurrentScheduleState {
     void load();
   }, [load]);
 
-  return { schedule, loading, error, reload: load };
+  return { schedule, isStale, loading, error, reload: load };
+}
+
+export interface WorkspaceState {
+  workspace: Workspace | null;
+  loading: boolean;
+  error: string | null;
+  reload: () => Promise<void>;
+}
+
+export function useWorkspace(): WorkspaceState {
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async (): Promise<void> => {
+    setLoading(true);
+    setError(null);
+    try {
+      setWorkspace(await getWorkspace());
+    } catch (e: unknown) {
+      setError(friendlyErrorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    const refresh = () => { void load(); };
+    window.addEventListener('optishift:data-changed', refresh);
+    return () => window.removeEventListener('optishift:data-changed', refresh);
+  }, [load]);
+
+  return { workspace, loading, error, reload: load };
 }
 
 // ---------------------------------------------------------------------------

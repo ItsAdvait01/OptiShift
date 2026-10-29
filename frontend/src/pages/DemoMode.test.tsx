@@ -17,6 +17,7 @@ import type {
   ComparisonEnvelope,
   DemoDataset,
   ScheduleComparison,
+  Employee,
 } from '../types';
 
 vi.mock('../api', async (importOriginal) => {
@@ -35,7 +36,7 @@ const mockedRunDemo = vi.mocked(runDemo);
 const mockedGetComparison = vi.mocked(getDemoComparison);
 const mockedResetDemo = vi.mocked(resetDemo);
 
-const EMPLOYEES = [
+const EMPLOYEES: Employee[] = [
   {
     id: 'aarav',
     name: 'Aarav Sharma',
@@ -70,7 +71,8 @@ function datasetFixture(): DemoDataset {
     employees: EMPLOYEES,
     shifts: [
       {
-        id: 'morning-2026-09-28',
+         id: 'morning-2026-09-28',
+         template_id: null,
         name: 'Morning',
         shift_date: '2026-09-28',
         start_time: '08:00:00',
@@ -84,6 +86,8 @@ function datasetFixture(): DemoDataset {
         shift_id: 'morning-2026-09-28',
         min_employees: 2,
         required_skills: ['coffee'],
+        minimum_roles: {},
+        minimum_skills: {},
       },
     ],
   };

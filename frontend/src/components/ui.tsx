@@ -1,6 +1,5 @@
-// Shared presentational components (P04). Stitch-faithful styling:
-// white 8px cards, hairline borders, mineral-green primary actions,
-// restrained semantic badges. No business logic lives here.
+// Shared presentational components. Forest & Sage styling stays semantic so
+// the same primitives render correctly in light and dark themes.
 import type { ReactNode } from 'react';
 import {
   CircleCheck,
@@ -18,9 +17,7 @@ export function Card({
   className?: string;
 }) {
   return (
-    <div
-      className={`rounded-lg border border-[#E5E7EB] bg-white p-4 ${className}`}
-    >
+    <div className={`rounded-xl border border-line bg-surface p-4 shadow-soft ${className}`}>
       {children}
     </div>
   );
@@ -41,15 +38,15 @@ export function PageHeader({
     <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex flex-col gap-1">
         {eyebrow && (
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#15803D]">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-brand">
             {eyebrow}
           </span>
         )}
-        <h1 className="text-[24px] font-semibold leading-8 tracking-tight text-[#111827]">
+        <h1 className="text-[clamp(26px,3vw,34px)] font-bold leading-[1.08] tracking-[-0.045em] text-ink">
           {title}
         </h1>
         {subtitle && (
-          <p className="text-[15px] leading-[22px] text-[#6B7280]">{subtitle}</p>
+          <p className="mt-1 max-w-[650px] text-[13px] leading-[1.5] text-muted">{subtitle}</p>
         )}
       </div>
       {actions && (
@@ -77,7 +74,7 @@ export function PrimaryButton({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-[#166534] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#0F5132] active:bg-[#14532D] disabled:cursor-not-allowed disabled:opacity-50"
+      className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-[13px] font-semibold text-on-brand shadow-soft transition-colors enabled:hover:bg-brand-dark enabled:hover:text-on-brand-dark enabled:active:bg-brand-dark enabled:active:text-on-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
     >
       {children}
     </button>
@@ -100,7 +97,7 @@ export function SecondaryButton({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-[#E5E7EB] bg-white px-4 text-[13px] font-medium text-[#374151] transition-colors hover:border-[#D1D5DB] hover:bg-[#F9FAFB] disabled:cursor-not-allowed disabled:opacity-50"
+      className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-4 text-[13px] font-medium text-ink-2 transition-colors hover:border-brand hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
     >
       {children}
     </button>
@@ -110,11 +107,11 @@ export function SecondaryButton({
 export type BadgeTone = 'success' | 'warning' | 'error' | 'info' | 'neutral';
 
 const badgeStyles: Record<BadgeTone, string> = {
-  success: 'border-[#A7F3D0] bg-[#ECFDF5] text-[#15803D]',
-  warning: 'border-[#FDE68A] bg-[#FEF3C7] text-[#B45309]',
-  error: 'border-[#FECACA] bg-[#FEE2E2] text-[#B91C1C]',
-  info: 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]',
-  neutral: 'border-[#E5E7EB] bg-[#F9FAFB] text-[#4B5563]',
+  success: 'border-brand-soft bg-brand-pale text-brand',
+  warning: 'border-warning/25 bg-warning-soft text-warning',
+  error: 'border-coral-soft bg-coral-soft text-coral',
+  info: 'border-info/25 bg-info-soft text-info',
+  neutral: 'border-line bg-surface-muted text-ink-2',
 };
 
 export function StatusBadge({
@@ -126,7 +123,7 @@ export function StatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex h-[22px] items-center whitespace-nowrap rounded border px-2 text-[11px] font-semibold tracking-wide ${badgeStyles[tone]}`}
+      className={`inline-flex h-[22px] items-center whitespace-nowrap rounded-md border px-2 text-[11px] font-semibold tracking-wide ${badgeStyles[tone]}`}
     >
       {children}
     </span>
@@ -145,19 +142,19 @@ export function MetricCard({
   unavailable?: boolean;
 }) {
   return (
-    <div className="flex h-28 flex-col justify-between rounded-md border border-[#E5E7EB] bg-white p-3">
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">
+    <div className="flex h-28 flex-col justify-between rounded-xl border border-line bg-surface p-3 shadow-soft">
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">
         {label}
       </span>
       <div>
         <div
           className={`tnum text-[28px] font-semibold leading-[34px] tracking-tight ${
-            unavailable ? 'text-[#9CA3AF]' : 'text-[#111827]'
+            unavailable ? 'text-muted' : 'text-ink'
           }`}
         >
           {value}
         </div>
-        <p className="mt-0.5 truncate text-[12px] text-[#6B7280]">{sub}</p>
+        <p className="mt-0.5 truncate text-[12px] text-muted">{sub}</p>
       </div>
     </div>
   );
@@ -166,15 +163,15 @@ export function MetricCard({
 export function LoadingState({ message }: { message: string }) {
   return (
     <div
-      className="flex items-center gap-3 rounded-lg border border-[#E5E7EB] bg-white p-6"
+      className="flex items-center gap-3 rounded-xl border border-line bg-surface p-6 shadow-soft"
       role="status"
       aria-live="polite"
     >
       <LoaderCircle
-        className="h-5 w-5 animate-spin text-[#166534]"
+        className="h-5 w-5 animate-spin text-brand"
         aria-hidden="true"
       />
-      <p className="text-[13px] text-[#374151]">{message}</p>
+      <p className="text-[13px] text-ink-2">{message}</p>
     </div>
   );
 }
@@ -191,12 +188,12 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="mx-auto flex max-w-2xl flex-col items-center justify-center rounded-lg border border-[#E5E7EB] bg-white p-12 text-center">
-      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#F3F4F6] text-[#166534]">
+    <div className="mx-auto flex max-w-2xl flex-col items-center justify-center rounded-xl border border-line bg-surface p-12 text-center shadow-soft">
+      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-surface-soft text-brand">
         {icon}
       </div>
-      <h2 className="mb-1 text-[18px] font-semibold text-[#111827]">{title}</h2>
-      <p className="mb-6 max-w-lg text-[15px] text-[#6B7280]">{body}</p>
+      <h2 className="mb-1 text-[18px] font-semibold text-ink">{title}</h2>
+      <p className="mb-6 max-w-lg text-[15px] text-muted">{body}</p>
       {action}
     </div>
   );
@@ -212,12 +209,12 @@ export function ErrorState({
   retry?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-[#FECACA] bg-[#FEE2E2] p-4">
-      <div className="flex items-center gap-2 text-[#B91C1C]">
+    <div className="flex flex-col gap-2 rounded-xl border border-coral-soft bg-coral-soft p-4">
+      <div className="flex items-center gap-2 text-coral">
         <CircleX className="h-4 w-4" aria-hidden="true" />
         <span className="text-[13px] font-semibold">{title}</span>
       </div>
-      <p className="text-[13px] text-[#7F1D1D]">{body}</p>
+      <p className="text-[13px] text-on-coral-soft">{body}</p>
       {retry && <div className="mt-1">{retry}</div>}
     </div>
   );
@@ -233,15 +230,15 @@ export function NoticeState({
   body: string;
 }) {
   const styles = {
-    success: 'border-[#A7F3D0] bg-[#ECFDF5] text-[#166534]',
-    warning: 'border-[#FDE68A] bg-[#FEF3C7] text-[#B45309]',
-    info: 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]',
+    success: 'border-brand-soft bg-brand-pale text-brand',
+    warning: 'border-warning/25 bg-warning-soft text-warning',
+    info: 'border-info/25 bg-info-soft text-info',
   } as const;
   const Icon =
     tone === 'success' ? CircleCheck : tone === 'warning' ? TriangleAlert : Inbox;
   return (
     <div
-      className={`flex items-start gap-2 rounded-lg border p-4 ${styles[tone]}`}
+      className={`flex items-start gap-2 rounded-xl border p-4 ${styles[tone]}`}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <div>

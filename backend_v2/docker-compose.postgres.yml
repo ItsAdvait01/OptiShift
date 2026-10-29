@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-optishift_phase1}
+      POSTGRES_USER: ${POSTGRES_BOOTSTRAP_USER:-optishift_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in the shell; never commit it}
+      OPTISHIFT_APP_USER: ${POSTGRES_APP_USER:-optishift_app}
+      OPTISHIFT_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in the shell; never commit it}
+      OPTISHIFT_MIGRATION_USER: ${POSTGRES_MIGRATION_USER:-optishift_migrator}
+      OPTISHIFT_MIGRATION_PASSWORD: ${POSTGRES_MIGRATION_PASSWORD:?Set POSTGRES_MIGRATION_PASSWORD in the shell; never commit it}
+    ports:
+      # Local-only binding. Do not expose this port on a shared or production host.
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - optishift_phase1_postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$OPTISHIFT_APP_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  optishift_phase1_postgres_data:

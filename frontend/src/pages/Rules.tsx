@@ -1,281 +1,130 @@
-import { RotateCcw, Save, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
-import { Card, NoticeState, StatusBadge, PrimaryButton, SecondaryButton } from '../components/ui';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, Check, LoaderCircle, RotateCcw, Save } from 'lucide-react';
+import { getCurrentSchedule, getSchedulingRules, updateSchedulingRules } from '../api';
+import { LoadingState, PageHeader, PrimaryButton, SecondaryButton } from '../components/ui';
+import type { SchedulingRules } from '../types';
 
 export default function Rules() {
-  const [, setHasUnsaved] = useState(false);
+  const [saved, setSaved] = useState<SchedulingRules | null>(null);
+  const [draft, setDraft] = useState<SchedulingRules | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [scheduleStale, setScheduleStale] = useState(false);
+  const hasChanges = Boolean(saved && draft && JSON.stringify(saved) !== JSON.stringify(draft));
+
+  const loadRules = useCallback(async () => {
+    try {
+      const rules = await getSchedulingRules();
+      setSaved(rules);
+      setDraft(rules);
+    } catch (reason: unknown) {
+      setError(errorText(reason));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRules();
+  }, [loadRules]);
+
+  function change<K extends keyof SchedulingRules>(key: K, value: SchedulingRules[K]) {
+    setDraft((current) => current ? { ...current, [key]: value } : current);
+    setNotice(null);
+  }
+
+  function changeWeight(key: keyof SchedulingRules['weights'], value: number) {
+    setDraft((current) => current ? { ...current, weights: { ...current.weights, [key]: value } } : current);
+    setNotice(null);
+  }
+
+  async function save() {
+    if (!draft || !hasChanges) return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await updateSchedulingRules(draft);
+      setSaved(result);
+      setDraft(result);
+      const schedule = await getCurrentSchedule().catch(() => null);
+      setScheduleStale(Boolean(schedule?.is_stale));
+      setNotice('Rules saved. The backend will apply these settings to the next schedule optimization.');
+    } catch (reason: unknown) {
+      setError(errorText(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function discard() {
+    if (!saved) return;
+    setDraft(saved);
+    setNotice('Unsaved changes discarded.');
+    setError(null);
+  }
+
+  if (loading) return <LoadingState message="Loading saved scheduling rules…" />;
+  if (!draft || !saved) return <section className="rounded-xl border border-line bg-surface p-6 shadow-soft"><PageHeader title="Rules" /><div role="alert" className="mt-4 rounded-lg bg-coral-soft p-4 text-sm text-on-coral-soft">{error ?? 'Scheduling rules are unavailable.'}<button type="button" onClick={() => { setLoading(true); setError(null); void loadRules(); }} className="ml-3 underline">Retry</button></div></section>;
 
   return (
-    <div className="max-w-7xl mx-auto pb-12">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold text-gray-900">Rules</h1>
-            <StatusBadge tone="success">Active Engine v2.4</StatusBadge>
-          </div>
-          <p className="text-sm text-gray-500 mt-1">Tell OptiShift how you want your schedule to work for UrbanBrew Café.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <SecondaryButton onClick={() => setHasUnsaved(false)}>
-            <RotateCcw className="w-4 h-4 mr-2" /> Reset to Defaults
-          </SecondaryButton>
-          <PrimaryButton onClick={() => setHasUnsaved(false)}>
-            <Save className="w-4 h-4 mr-2" /> Save Changes
-          </PrimaryButton>
-        </div>
-      </div>
+    <main className="flex w-full flex-col gap-6 pb-6">
+      <PageHeader eyebrow="Workspace configuration" title="Scheduling Rules" subtitle="Configure the constraints and priorities the backend optimizer uses for future schedules."
+        actions={<><SecondaryButton onClick={discard} disabled={!hasChanges || saving}><RotateCcw className="h-4 w-4" />Discard changes</SecondaryButton><PrimaryButton onClick={save} disabled={!hasChanges || saving}>{saving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{saving ? 'Saving…' : 'Save rules'}</PrimaryButton></>} />
 
-      <NoticeState
-        tone="success"
-        title="These rules help us build schedules that fit your business and your team."
-        body="We'll always follow your must-have requirements first (people available, mandatory skills, working limits), then try to create the most balanced, cost-effective schedule. You stay in control without having to calculate shift math."
-      />
-      
-      <div className="mt-2 text-sm text-green-700 font-medium flex gap-6 mb-8">
-        <span>● 100% Labour Law Compliant</span>
-        <span>● Mumbai Retail Hours Optimized</span>
-        <span>● Fair Allocation by Default</span>
-      </div>
+      <section className="rounded-xl border border-brand-soft bg-brand-pale p-[18px] text-[13px] text-ink"><h2 className="font-bold">How custom rules affect schedules</h2><p className="mt-1 leading-relaxed text-ink-2">Hours, rest, shift-count limits, overtime policy, and supported objective weights are persisted by the backend. Saving changes does not generate or edit a schedule; the optimizer uses the saved profile on its next run.</p></section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <div className="lg:col-span-8 flex flex-col gap-6">
-          
-          {/* Section 1 */}
-          <Card>
-            <div className="flex justify-between items-start mb-4">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
-                  <span className="w-6 h-6 rounded bg-gray-100 flex items-center justify-center text-xs text-gray-500">1</span>
-                  Staffing Requirements
-                </h2>
-                <p className="text-sm text-gray-500 mt-1">How many people do you need working at the same time? We'll make sure every shift has enough hands.</p>
-              </div>
-              <StatusBadge tone="neutral">Must-Have</StatusBadge>
+      {error && <div role="alert" className="rounded-lg bg-error-container p-3 text-sm text-on-error-container">{error}</div>}
+      {notice && <div role="status" className="rounded-lg bg-secondary-container p-3 text-sm text-on-secondary-container">{notice}</div>}
+      {scheduleStale && <div role="status" className="flex items-start gap-2 rounded-xl border border-warning/25 bg-warning-soft p-3 text-[13px] text-warning"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span>These changes make the saved schedule stale. Generate a new schedule before treating it as current.</span></div>}
+
+      <div className="grid grid-cols-1 items-start gap-space-lg lg:grid-cols-5">
+        <div className="flex flex-col gap-space-lg lg:col-span-3">
+          <section className="rounded-xl border border-line bg-surface p-[19px] shadow-soft">
+            <div className="mb-5"><h2 className="text-[17px] font-bold tracking-tight text-ink">Working-hour constraints</h2><p className="mt-1 text-[11px] leading-relaxed text-muted">Hard limits are enforced by the optimizer and checked independently after solving.</p></div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <NumberField label="Normal weekly hours cap" help="Workspace-level normal limit; individual employee caps can be lower." value={draft.default_max_weekly_hours} min={1} max={168} step={1} suffix="hours / week" onChange={(value) => change('default_max_weekly_hours', value)} />
+              <NumberField label="Maximum shift length" help="Longest single shift an employee may be assigned." value={draft.max_hours_per_day} min={1} max={24} step={0.5} suffix="hours / day" onChange={(value) => change('max_hours_per_day', value)} />
+              <NumberField label="Minimum rest between shifts" help="Minimum gap between the end of one shift and the next start." value={draft.minimum_rest_hours} min={0} max={168} step={0.5} suffix="hours rest" onChange={(value) => change('minimum_rest_hours', value)} />
+              <NumberField label="Shifts per employee per day" help="Maximum number of separate shifts assigned to one employee on a day." value={draft.max_shifts_per_day} min={1} max={24} step={1} suffix="shifts / day" onChange={(value) => change('max_shifts_per_day', value)} />
             </div>
-            
+          </section>
+
+          <section className="rounded-xl border border-line bg-surface p-[19px] shadow-soft">
+            <div className="mb-4"><h2 className="text-[17px] font-bold tracking-tight text-ink">Overtime policy</h2><p className="mt-1 text-[11px] leading-relaxed text-muted">The optimizer respects the selected policy when checking weekly hours.</p></div>
             <div className="space-y-3">
-              {[
-                { title: "Morning Shift 07:00 - 15:30", sub: "Breakfast & corporate coffee peak", count: 3 },
-                { title: "Evening Shift 15:00 - 23:30", sub: "After-work rush & kitchen closing prep", count: 4 },
-                { title: "Weekend Brunch Peak Sat-Sun", sub: "Heavy dine-in & patio traffic", count: 4 }
-              ].map(s => (
-                <div key={s.title} className="flex items-center justify-between p-3 rounded-lg bg-gray-50 border border-gray-100">
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">{s.title}</p>
-                    <p className="text-xs text-gray-500">{s.sub}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button className="w-8 h-8 rounded bg-white border border-gray-200 text-gray-600">-</button>
-                    <span className="w-8 text-center font-medium text-gray-900">{s.count}</span>
-                    <button className="w-8 h-8 rounded bg-white border border-gray-200 text-gray-600">+</button>
-                    <span className="text-xs text-gray-500 w-12">people min</span>
-                  </div>
-                </div>
-              ))}
-              <button className="text-sm font-medium text-green-700 flex items-center gap-1 mt-2 hover:text-green-800">
-                <Plus className="w-4 h-4" /> Add custom shift requirement
-              </button>
+              <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 ${draft.allow_overtime ? 'border-outline-variant' : 'border-primary bg-secondary-container/40'}`}><input type="radio" name="overtime" checked={!draft.allow_overtime} onChange={() => change('allow_overtime', false)} className="mt-1 accent-primary" /><span><span className="block text-sm font-semibold text-on-surface">Avoid overtime</span><span className="mt-1 block text-xs text-on-surface-variant">Keep assignments within the normal weekly cap whenever possible.</span></span></label>
+              <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 ${draft.allow_overtime ? 'border-primary bg-secondary-container/40' : 'border-outline-variant'}`}><input type="radio" name="overtime" checked={draft.allow_overtime} onChange={() => change('allow_overtime', true)} className="mt-1 accent-primary" /><span><span className="block text-sm font-semibold text-on-surface">Allow limited overtime</span><span className="mt-1 block text-xs text-on-surface-variant">Backend permits up to 4 additional hours per week when needed for feasibility.</span></span></label>
             </div>
-          </Card>
-
-          {/* Section 2 */}
-          <Card>
-            <div className="flex justify-between items-start mb-4">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
-                  <span className="w-6 h-6 rounded bg-gray-100 flex items-center justify-center text-xs text-gray-500">2</span>
-                  Mandatory Skills & Roles
-                </h2>
-                <p className="text-sm text-gray-500 mt-1">Make sure specialized roles like Baristas and Supervisors are always on shift when the store is open.</p>
-              </div>
-              <StatusBadge tone="neutral">Must-Have</StatusBadge>
-            </div>
-            
-            <div className="space-y-3 mb-4">
-              <div className="flex items-center justify-between p-3 rounded-lg bg-gray-50 border border-gray-100">
-                <p className="text-sm font-medium text-gray-900 w-32">Morning Shift</p>
-                <div className="flex gap-4 flex-1">
-                  <span className="text-sm text-gray-700 bg-white px-2 py-1 rounded border border-gray-200">• Min 1 Barista (L2+)</span>
-                  <span className="text-sm text-gray-700 bg-white px-2 py-1 rounded border border-gray-200">• Min 1 Cashier / POS</span>
-                </div>
-                <button className="text-gray-400 hover:text-red-600"><Trash2 className="w-4 h-4" /></button>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-lg bg-gray-50 border border-gray-100">
-                <p className="text-sm font-medium text-gray-900 w-32">Evening Shift</p>
-                <div className="flex gap-4 flex-1">
-                  <span className="text-sm text-gray-700 bg-white px-2 py-1 rounded border border-gray-200">• Min 1 Shift Supervisor</span>
-                  <span className="text-sm text-gray-700 bg-white px-2 py-1 rounded border border-gray-200">• Min 1 Kitchen & Prep</span>
-                </div>
-                <button className="text-gray-400 hover:text-red-600"><Trash2 className="w-4 h-4" /></button>
-              </div>
-            </div>
-            
-            <div className="p-3 bg-gray-50 rounded-lg border border-gray-100 flex items-end gap-3">
-              <div className="flex-1">
-                <label className="block text-xs font-medium text-gray-700 mb-1">Shift</label>
-                <select className="w-full text-sm border-gray-300 rounded-md py-1.5"><option>Evening Shift</option></select>
-              </div>
-              <div className="flex-1">
-                <label className="block text-xs font-medium text-gray-700 mb-1">Role or Skill</label>
-                <select className="w-full text-sm border-gray-300 rounded-md py-1.5"><option>Senior Barista</option></select>
-              </div>
-              <div className="w-32">
-                <label className="block text-xs font-medium text-gray-700 mb-1">Required</label>
-                <select className="w-full text-sm border-gray-300 rounded-md py-1.5"><option>At least 1</option></select>
-              </div>
-              <PrimaryButton onClick={() => setHasUnsaved(true)}>Add Rule</PrimaryButton>
-            </div>
-          </Card>
-
-          {/* Section 3 */}
-          <Card>
-            <div className="flex justify-between items-start mb-4">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
-                  <span className="w-6 h-6 rounded bg-gray-100 flex items-center justify-center text-xs text-gray-500">3</span>
-                  Working Hours & Rest Limits
-                </h2>
-                <p className="text-sm text-gray-500 mt-1">Set limits so people don't get scheduled for too much work and have enough time to sleep between shifts.</p>
-              </div>
-              <StatusBadge tone="info">Labour Safety</StatusBadge>
-            </div>
-            
-            <div className="grid grid-cols-3 gap-4">
-              <div className="p-4 bg-gray-50 rounded-lg border border-gray-100">
-                <p className="text-sm font-semibold text-gray-900">Weekly Hours Cap</p>
-                <p className="text-xs text-gray-500 mb-3">Maximum normal hours</p>
-                <div className="flex items-center gap-2">
-                  <input type="number" defaultValue={40} className="w-16 text-center text-lg font-bold border-gray-300 rounded-md p-1" />
-                  <span className="text-sm text-gray-600">hrs / week</span>
-                </div>
-              </div>
-              <div className="p-4 bg-gray-50 rounded-lg border border-gray-100">
-                <p className="text-sm font-semibold text-gray-900">Daily Hours Limit</p>
-                <p className="text-xs text-gray-500 mb-3">Single shift maximum</p>
-                <div className="flex items-center gap-2">
-                  <input type="number" defaultValue={8} className="w-16 text-center text-lg font-bold border-gray-300 rounded-md p-1" />
-                  <span className="text-sm text-gray-600">hrs / day</span>
-                </div>
-              </div>
-              <div className="p-4 bg-gray-50 rounded-lg border border-gray-100">
-                <p className="text-sm font-semibold text-gray-900">Rest Between Shifts</p>
-                <p className="text-xs text-gray-500 mb-3">No "clopenings"</p>
-                <div className="flex items-center gap-2">
-                  <input type="number" defaultValue={12} className="w-16 text-center text-lg font-bold border-gray-300 rounded-md p-1" />
-                  <span className="text-sm text-gray-600">hours minimum</span>
-                </div>
-              </div>
-            </div>
-          </Card>
-
-          {/* Section 4 */}
-          <Card>
-            <div className="flex justify-between items-start mb-4">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
-                  <span className="w-6 h-6 rounded bg-gray-100 flex items-center justify-center text-xs text-gray-500">4</span>
-                  Extra Hours & Overtime
-                </h2>
-                <p className="text-sm text-gray-500 mt-1">Tell us what to do when someone would need to work beyond their normal hours to cover a shift.</p>
-              </div>
-              <StatusBadge tone="neutral">Budget Control</StatusBadge>
-            </div>
-            
-            <div className="space-y-3">
-              <label className="flex items-start gap-3 p-4 bg-green-50 rounded-lg border border-green-200 cursor-pointer">
-                <input type="radio" name="overtime" defaultChecked className="mt-1 w-4 h-4 text-green-600" />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-semibold text-gray-900">Avoid extra hours whenever possible</p>
-                    <span className="text-[10px] uppercase font-bold text-green-700 bg-green-200 px-1.5 py-0.5 rounded">Recommended</span>
-                  </div>
-                  <p className="text-sm text-gray-600 mt-1">OptiShift will first prioritize staff who haven't reached 40 hours. Extra hours will only be used if there is truly no other person available.</p>
-                </div>
-              </label>
-              
-              <label className="flex items-start gap-3 p-4 bg-white rounded-lg border border-gray-200 cursor-pointer hover:bg-gray-50">
-                <input type="radio" name="overtime" className="mt-1 w-4 h-4 text-green-600" />
-                <div>
-                  <p className="text-sm font-semibold text-gray-900">Allow extra hours when needed</p>
-                  <p className="text-sm text-gray-600 mt-1">Allows team members to take on up to 4 extra hours per week if they want more hours or to cover absences easily.</p>
-                </div>
-              </label>
-            </div>
-          </Card>
-          
+          </section>
         </div>
-        
-        {/* Sidebar */}
-        <div className="lg:col-span-4 space-y-6">
-          <Card>
-            <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2 mb-4">
-              <span className="w-6 h-6 rounded bg-gray-100 flex items-center justify-center text-xs text-gray-500">5</span>
-              Fair Work Distribution
-            </h2>
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-medium text-gray-900">Keep weekly hours balanced</p>
-                  <p className="text-xs text-gray-500">Avoid giving one full-timer 42 hours while another gets only 28.</p>
-                </div>
-                <div className="w-10 h-5 bg-green-600 rounded-full relative cursor-pointer"><div className="absolute right-1 top-1 w-3 h-3 bg-white rounded-full"></div></div>
-              </div>
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-medium text-gray-900">Prefer balanced weekend distribution</p>
-                  <p className="text-xs text-gray-500">Rotate Saturday and Sunday shifts across staff so everyone gets some weekend rest.</p>
-                </div>
-                <div className="w-10 h-5 bg-green-600 rounded-full relative cursor-pointer"><div className="absolute right-1 top-1 w-3 h-3 bg-white rounded-full"></div></div>
-              </div>
-            </div>
-          </Card>
-          
-          <Card>
-            <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2 mb-4">
-              <span className="w-6 h-6 rounded bg-gray-100 flex items-center justify-center text-xs text-gray-500">6</span>
-              Team Preferences
-            </h2>
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-medium text-gray-900">Try to follow preferred shifts</p>
-                  <p className="text-xs text-gray-500">We'll match employee preferred mornings or evenings when staffing requirements permit.</p>
-                </div>
-                <div className="w-10 h-5 bg-green-600 rounded-full relative cursor-pointer"><div className="absolute right-1 top-1 w-3 h-3 bg-white rounded-full"></div></div>
-              </div>
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-medium text-gray-900">Avoid abrupt shift pattern changes</p>
-                  <p className="text-xs text-gray-500">Keep people on consistent blocks (e.g. 3 mornings in a row instead of flipping daily).</p>
-                </div>
-                <div className="w-10 h-5 bg-green-600 rounded-full relative cursor-pointer"><div className="absolute right-1 top-1 w-3 h-3 bg-white rounded-full"></div></div>
-              </div>
-            </div>
-          </Card>
-          
-          <div className="bg-gray-50 rounded-xl p-5 border border-gray-100">
-            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Priority Hierarchy Guide</h3>
-            <h4 className="text-base font-semibold text-gray-900 mb-4">How OptiShift Applies Your Rules</h4>
-            <div className="space-y-4 relative before:content-[''] before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-gray-200">
-              <div className="relative pl-8">
-                <div className="absolute left-0 top-0 w-6 h-6 rounded bg-gray-900 text-white flex items-center justify-center text-xs font-bold z-10">1</div>
-                <p className="text-sm font-semibold text-gray-900">Must-Haves (Non-negotiable)</p>
-                <p className="text-xs text-gray-600 mt-1">Store coverage targets, certified skill availability, approved leaves, and not double-booking.</p>
-              </div>
-              <div className="relative pl-8">
-                <div className="absolute left-0 top-0 w-6 h-6 rounded bg-gray-400 text-white flex items-center justify-center text-xs font-bold z-10">2</div>
-                <p className="text-sm font-semibold text-gray-900">Well-being & Rest Limits</p>
-                <p className="text-xs text-gray-600 mt-1">Max 40 hrs/week per person, max 8 hrs/day, and mandatory 12 hours rest between shifts.</p>
-              </div>
-              <div className="relative pl-8">
-                <div className="absolute left-0 top-0 w-6 h-6 rounded bg-gray-200 text-gray-700 flex items-center justify-center text-xs font-bold z-10">3</div>
-                <p className="text-sm font-semibold text-gray-900">Staff Happiness & Optimization</p>
-                <p className="text-xs text-gray-600 mt-1">Zero overtime where possible, balanced weekend rotations, and matching individual morning or evening preferences.</p>
-              </div>
-            </div>
+
+        <section className="rounded-xl border border-line bg-surface p-[19px] shadow-soft lg:col-span-2">
+          <div className="mb-5"><h2 className="text-[17px] font-bold tracking-tight text-ink">Optimization priorities</h2><p className="mt-1 text-[11px] leading-relaxed text-muted">Set relative weights for supported soft goals. Hard constraints remain mandatory.</p></div>
+          <div className="space-y-5">
+            <WeightField label="Labor cost" value={draft.weights.labor_cost} description="Prefer lower total labor cost." onChange={(value) => changeWeight('labor_cost', value)} />
+            <WeightField label="Extra hours" value={draft.weights.extra_hours} description="Penalize hours above normal weekly limits." onChange={(value) => changeWeight('extra_hours', value)} />
+            <WeightField label="Workload balance" value={draft.weights.balance} description="Prefer a more even distribution of assigned hours." onChange={(value) => changeWeight('balance', value)} />
           </div>
-        </div>
+          <p className="mt-5 rounded-lg bg-surface-container-low p-3 text-xs text-on-surface-variant">Weights are relative priorities, not percentages. A value of 0 disables that soft objective; hard constraints cannot be disabled here.</p>
+          <div className="mt-5 border-t border-outline-variant/30 pt-4"><h3 className="text-sm font-semibold text-on-surface">Saved with this profile</h3><p className="mt-1 text-xs text-on-surface-variant">{draft.honor_preferences ? 'Preference-related settings are preserved.' : 'Preference-related settings are disabled.'} Weekend rotation setting is preserved, but is not presented as an active optimizer control.</p><p className="mt-3 flex items-center gap-1 text-xs text-secondary"><Check className="h-3.5 w-3.5" />Changes require an explicit save.</p></div>
+        </section>
       </div>
-    </div>
+    </main>
   );
+}
+
+function NumberField({ label, help, value, min, max, step, suffix, onChange }: { label: string; help: string; value: number; min: number; max: number; step: number; suffix: string; onChange: (value: number) => void }) {
+  return <label className="block rounded-lg border border-line bg-surface-muted p-4"><span className="block text-[13px] font-bold text-ink">{label}</span><span className="mt-1 block min-h-9 text-[11px] leading-relaxed text-muted">{help}</span><span className="mt-3 flex items-center gap-2"><input aria-label={label} type="number" min={min} max={max} step={step} value={value} onChange={(event) => onChange(event.currentTarget.value === '' ? min : Number(event.currentTarget.value))} className="tnum w-24 rounded-lg border border-line-strong bg-surface px-2 py-1.5 text-[13px] font-semibold text-ink" /><span className="text-[11px] text-muted">{suffix}</span></span></label>;
+}
+
+function WeightField({ label, description, value, onChange }: { label: string; description: string; value: number; onChange: (value: number) => void }) {
+  return <label className="block"><span className="block text-sm font-semibold text-on-surface">{label}</span><span className="mt-1 block text-xs text-on-surface-variant">{description}</span><span className="mt-2 flex items-center gap-2"><input aria-label={`${label} weight`} type="number" min="0" step="0.1" value={value} onChange={(event) => onChange(event.currentTarget.value === '' ? 0 : Number(event.currentTarget.value))} className="w-24 rounded-md border border-outline-variant bg-surface-container-lowest px-2 py-1.5 text-sm font-semibold text-on-surface" /><span className="text-xs text-on-surface-variant">relative weight</span></span></label>;
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return 'Something went wrong. Please try again.';
 }

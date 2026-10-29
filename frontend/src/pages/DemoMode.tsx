@@ -158,28 +158,28 @@ function ScenarioSection({ dataset }: { dataset: DemoDataset }) {
     <Card>
       <div className="mb-3 flex items-center justify-between">
         <div>
-          <h2 className="text-[15px] font-semibold text-[#111827]">
+          <h2 className="text-[17px] font-bold tracking-tight text-ink">
             {dataset.business.name} · {dataset.business.location}
           </h2>
-          <p className="text-[12px] text-[#6B7280]">
+          <p className="mt-1 text-[11px] text-muted">
             Sample business for the week of {prettyDate(dataset.week_start)} –{' '}
             {prettyDate(dataset.week_end)}
           </p>
         </div>
         <StatusBadge tone="info">Demo data</StatusBadge>
       </div>
-      <p className="mb-4 text-[13px] leading-[19px] text-[#4B5563]">
+      <p className="mb-4 text-[13px] leading-[19px] text-ink-2">
         {dataset.description}
       </p>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-muted">
             Team · {activeCount} active of {dataset.employees.length}
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[12px]">
               <thead>
-                <tr className="bg-[#F9FAFB] text-[11px] uppercase text-[#6B7280]">
+                <tr className="bg-surface-muted text-[10px] uppercase tracking-wide text-muted">
                   <th className="rounded-l-md px-2 py-1.5 font-semibold">Name</th>
                   <th className="px-2 py-1.5 font-semibold">Role</th>
                   <th className="px-2 py-1.5 font-semibold">Skills</th>
@@ -187,18 +187,18 @@ function ScenarioSection({ dataset }: { dataset: DemoDataset }) {
                   <th className="rounded-r-md px-2 py-1.5 font-semibold">Max hrs/wk</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F3F4F6]">
+              <tbody className="divide-y divide-line">
                 {dataset.employees.map((e) => (
-                  <tr key={e.id} className="hover:bg-[#F9FAFB]">
-                    <td className="px-2 py-1.5 font-medium text-[#111827]">{e.name}</td>
-                    <td className="px-2 py-1.5 text-[#374151]">{e.role}</td>
-                    <td className="px-2 py-1.5 text-[#374151]">
+                  <tr key={e.id} className="hover:bg-surface-muted">
+                    <td className="px-2 py-2.5 font-semibold text-ink">{e.name}</td>
+                    <td className="px-2 py-2.5 text-ink-2">{e.role}</td>
+                    <td className="px-2 py-2.5 text-ink-2">
                       {e.skills.join(', ')}
                     </td>
-                    <td className="tnum px-2 py-1.5 text-[#374151]">
+                    <td className="tnum px-2 py-2.5 text-ink-2">
                       {formatMoney(e.hourly_pay, dataset.currency_symbol)}/h
                     </td>
-                    <td className="tnum px-2 py-1.5 text-[#374151]">
+                    <td className="tnum px-2 py-2.5 text-ink-2">
                       {e.max_weekly_hours}h
                     </td>
                   </tr>
@@ -208,7 +208,7 @@ function ScenarioSection({ dataset }: { dataset: DemoDataset }) {
           </div>
         </div>
         <div>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-muted">
             Shift windows · repeat every day
           </p>
           <div className="flex flex-col gap-2">
@@ -216,16 +216,16 @@ function ScenarioSection({ dataset }: { dataset: DemoDataset }) {
               shift && requirement ? (
                 <div
                   key={shift.id}
-                  className="flex items-center justify-between gap-2 rounded-lg bg-[#F9FAFB] p-3"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-muted p-3"
                 >
                   <div>
-                    <p className="text-[13px] font-semibold text-[#111827]">
+                    <p className="text-[13px] font-bold text-ink">
                       {shift.name}{' '}
-                      <span className="tnum font-normal text-[#6B7280]">
+                      <span className="tnum font-normal text-muted">
                         {shift.start_time.slice(0, 5)}–{shift.end_time.slice(0, 5)}
                       </span>
                     </p>
-                    <p className="text-[12px] text-[#4B5563]">
+                    <p className="text-[12px] text-ink-2">
                       Needs {requirement.min_employees} people
                       {requirement.required_skills.length > 0
                         ? ` with ${requirement.required_skills.join(', ')} skills`
@@ -263,22 +263,22 @@ function ComparisonSection({ comparison }: { comparison: ScheduleComparison }) {
   return (
     <>
       {/* Money Saved — the headline result, from real baseline vs optimized cost. */}
-      <div className="flex flex-col gap-4 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] p-5 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-4 rounded-xl border border-brand-soft bg-brand-pale p-5 shadow-soft md:flex-row md:items-center md:justify-between">
         <div className="flex items-start gap-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#D1FAE5] text-[#15803D]">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-on-brand-soft">
             <CircleCheck className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#15803D]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-brand">
               Money Saved · Baseline vs OptiShift
             </p>
-            <p className="tnum text-[30px] font-semibold leading-[38px] tracking-tight text-[#111827]">
+            <p className="tnum text-[30px] font-extrabold leading-[38px] tracking-tight text-ink">
               {savings.value}
             </p>
-            <p className="text-[13px] text-[#4B5563]">{savings.sub}</p>
+            <p className="text-[13px] text-ink-2">{savings.sub}</p>
           </div>
         </div>
-        <p className="max-w-md text-[13px] leading-[19px] text-[#4B5563]">
+        <p className="max-w-md text-[13px] leading-[19px] text-ink-2">
           {comparison.summary}
         </p>
       </div>
@@ -287,10 +287,10 @@ function ComparisonSection({ comparison }: { comparison: ScheduleComparison }) {
       <Card>
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="text-[18px] font-semibold text-[#111827]">
+            <h2 className="text-[17px] font-bold tracking-tight text-ink">
               Side-by-Side Comparison
             </h2>
-            <p className="text-[12px] text-[#6B7280]">
+            <p className="mt-1 text-[11px] text-muted">
               Manual baseline vs OptiShift ·{' '}
               {timeAgo(comparison.generated_at)}
             </p>
@@ -301,14 +301,14 @@ function ComparisonSection({ comparison }: { comparison: ScheduleComparison }) {
         </div>
         <div className="flex flex-col gap-3">
           {rows.map((row) => (
-            <div key={row.label} className="rounded-lg bg-[#F9FAFB] p-3">
+            <div key={row.label} className="rounded-lg border border-line bg-surface-muted p-3">
               <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-[13px] font-semibold text-[#111827]">
+                <span className="text-[13px] font-bold text-ink">
                   {row.label}
                 </span>
                 <span
                   className={`tnum text-[12px] font-semibold ${
-                    row.chipPositive ? 'text-[#15803D]' : 'text-[#B45309]'
+                    row.chipPositive ? 'text-brand' : 'text-warning'
                   }`}
                 >
                   {row.chip}
@@ -316,28 +316,28 @@ function ComparisonSection({ comparison }: { comparison: ScheduleComparison }) {
               </div>
               <div className="flex flex-col gap-1">
                 <div className="flex items-center gap-2 text-[11px]">
-                  <span className="w-16 shrink-0 text-[#6B7280]">Baseline</span>
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#E5E7EB]">
+                  <span className="w-16 shrink-0 text-muted">Baseline</span>
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-soft">
                     <div
-                      className="h-full rounded-full bg-[#9CA3AF]"
+                      className="h-full rounded-full bg-muted"
                       style={{ width: `${row.baselineWidth}%` }}
                     />
                   </div>
-                  <span className="tnum w-20 shrink-0 text-right text-[#6B7280]">
+                  <span className="tnum w-20 shrink-0 text-right text-muted">
                     {row.baseline}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-[11px]">
-                  <span className="w-16 shrink-0 font-semibold text-[#166534]">
+                  <span className="w-16 shrink-0 font-semibold text-brand">
                     OptiShift
                   </span>
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#E5E7EB]">
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-soft">
                     <div
-                      className="h-full rounded-full bg-[#166534]"
+                      className="h-full rounded-full bg-brand"
                       style={{ width: `${row.optimizedWidth}%` }}
                     />
                   </div>
-                  <span className="tnum w-20 shrink-0 text-right font-semibold text-[#166534]">
+                  <span className="tnum w-20 shrink-0 text-right font-semibold text-brand">
                     {row.optimized}
                   </span>
                 </div>
@@ -345,11 +345,11 @@ function ComparisonSection({ comparison }: { comparison: ScheduleComparison }) {
             </div>
           ))}
         </div>
-        <details className="mt-3 rounded-md bg-[#F9FAFB] p-3">
-          <summary className="cursor-pointer text-[13px] font-medium text-[#166534]">
+        <details className="mt-3 rounded-lg bg-surface-muted p-3">
+          <summary className="cursor-pointer text-[13px] font-semibold text-brand">
             How each side was built
           </summary>
-          <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-[12px] text-[#4B5563]">
+          <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-[12px] text-ink-2">
             <li>{comparison.baseline.explanation[0]}</li>
             <li>
               OptiShift solved the same scenario with{' '}
@@ -391,10 +391,10 @@ function ComparisonSection({ comparison }: { comparison: ScheduleComparison }) {
       <Card>
         <div className="mb-3 flex items-center justify-between">
           <div>
-            <h2 className="text-[15px] font-semibold text-[#111827]">
+            <h2 className="text-[17px] font-bold tracking-tight text-ink">
               Optimized week roster
             </h2>
-            <p className="text-[12px] text-[#6B7280]">
+            <p className="mt-1 text-[11px] text-muted">
               The OptiShift result for the demo scenario
             </p>
           </div>
@@ -406,24 +406,24 @@ function ComparisonSection({ comparison }: { comparison: ScheduleComparison }) {
               .filter((s) => s.shift_date === dateStr)
               .sort((a, b) => a.start_time.localeCompare(b.start_time));
             return (
-              <div key={dateStr} className="flex flex-col gap-2 rounded-lg bg-[#F9FAFB] p-2">
+              <div key={dateStr} className="flex flex-col gap-2 rounded-lg bg-surface-muted p-2">
                 <div className="px-1 pt-1">
-                  <p className="text-[12px] font-semibold text-[#111827]">
+                  <p className="text-[12px] font-bold text-ink">
                     {prettyDate(dateStr)}
                   </p>
                 </div>
                 {dayShifts.map((s) => {
                   const crew = crewByShift.get(s.id) ?? [];
                   return (
-                    <div key={s.id} className="rounded-md border border-[#E5E7EB] bg-white p-2">
-                      <p className="text-[12px] font-semibold text-[#111827]">{s.name}</p>
-                      <p className="tnum text-[11px] text-[#6B7280]">
+                    <div key={s.id} className="rounded-lg border border-line border-l-[3px] border-l-brand bg-brand-pale p-2">
+                      <p className="text-[12px] font-bold text-on-brand-soft">{s.name}</p>
+                      <p className="tnum text-[11px] text-brand">
                         {s.start_time.slice(0, 5)}–{s.end_time.slice(0, 5)}
                       </p>
                       {crew.length > 0 ? (
                         <ul className="mt-1 flex flex-col gap-0.5">
                           {crew.map((name) => (
-                            <li key={name} className="truncate text-[12px] text-[#374151]">
+                            <li key={name} className="truncate text-[12px] text-ink-2">
                               {name}
                             </li>
                           ))}
@@ -486,7 +486,7 @@ export default function DemoMode() {
   }
 
   return (
-    <>
+    <div className="flex flex-col gap-6">
       <PageHeader
         eyebrow="Demo Mode · UrbanBrew Café, Mumbai"
         title="See OptiShift on a sample business"
@@ -571,6 +571,6 @@ export default function DemoMode() {
           action={<SecondaryButton onClick={reload}>Try again</SecondaryButton>}
         />
       )}
-    </>
+    </div>
   );
 }

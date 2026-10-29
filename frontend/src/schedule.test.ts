@@ -27,7 +27,7 @@ function employee(id: string, status = 'active'): Employee {
     hourly_pay: 15,
     max_weekly_hours: 24,
     availability: [],
-    status,
+    status: status as Employee['status'],
   };
 }
 

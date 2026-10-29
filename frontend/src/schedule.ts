@@ -65,6 +65,7 @@ export function buildWeekInputs(
       const id = `${slug(w.name)}-${wi}-${dateStr}`;
       shifts.push({
         id,
+        template_id: null,
         name: w.name,
         shift_date: dateStr,
         start_time: toClock(w.start),
@@ -76,6 +77,8 @@ export function buildWeekInputs(
         shift_id: id,
         min_employees: Math.max(0, Math.floor(w.minStaff)),
         required_skills: parseSkills(w.skills),
+        minimum_roles: {},
+        minimum_skills: {},
       });
     });
   });

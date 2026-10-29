@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-optishift_staging}
+      POSTGRES_USER: ${POSTGRES_BOOTSTRAP_USER:-optishift_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in the shell; never commit it}
+      OPTISHIFT_APP_USER: ${POSTGRES_APP_USER:-optishift_app}
+      OPTISHIFT_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in the shell; never commit it}
+      OPTISHIFT_MIGRATION_USER: ${POSTGRES_MIGRATION_USER:-optishift_migrator}
+      OPTISHIFT_MIGRATION_PASSWORD: ${POSTGRES_MIGRATION_PASSWORD:?Set POSTGRES_MIGRATION_PASSWORD in the shell; never commit it}
+    ports:
+      # Local-only binding. Do not expose this port on a shared or production host.
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - optishift_local_staging_postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$OPTISHIFT_APP_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      OPTISHIFT_DATABASE_URL: postgresql://${POSTGRES_APP_USER:-optishift_app}:${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in the shell; never commit it}@postgres:5432/${POSTGRES_DB:-optishift_staging}
+      OPTISHIFT_AUTH_REQUIRED: "true"
+      OPTISHIFT_RUNTIME_ENV: staging
+      OPTISHIFT_RUN_MIGRATIONS: "false"
+      OPTISHIFT_CORS_ORIGINS: ${OPTISHIFT_CORS_ORIGINS:-http://localhost:5176}
+      OPTISHIFT_DEFAULT_WORKSPACE_NAME: ${OPTISHIFT_DEFAULT_WORKSPACE_NAME:-OptiShift Local Staging}
+      OPTISHIFT_DEFAULT_WORKSPACE_LOCATION: ${OPTISHIFT_DEFAULT_WORKSPACE_LOCATION:-Mumbai}
+      OPTISHIFT_DEFAULT_WORKSPACE_TIMEZONE: ${OPTISHIFT_DEFAULT_WORKSPACE_TIMEZONE:-Asia/Kolkata}
+      OPTISHIFT_DEFAULT_WORKSPACE_CURRENCY: ${OPTISHIFT_DEFAULT_WORKSPACE_CURRENCY:-INR}
+      OPTISHIFT_SESSION_TTL_HOURS: ${OPTISHIFT_SESSION_TTL_HOURS:-12}
+    ports:
+      - "127.0.0.1:8002:8001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/ready')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      OPTISHIFT_DATABASE_URL: postgresql://${POSTGRES_MIGRATION_USER:-optishift_migrator}:${POSTGRES_MIGRATION_PASSWORD:?Set POSTGRES_MIGRATION_PASSWORD in the shell; never commit it}@postgres:5432/${POSTGRES_DB:-optishift_staging}
+    command: ["python", "scripts/run_migrations.py"]
+    restart: "no"
+
+volumes:
+  optishift_local_staging_postgres_data:
