@@ -118,6 +118,77 @@ def test_new_generated_schedule_does_not_replace_publication_until_published(cli
     assert client.get("/api/v1/schedule/versions/1").json()["schedule"]["id"] == first["schedule_id"]
 
 
+def test_draft_diff_explains_reassignment_and_task_impact(client):
+    primary = _seed_employee(client)
+    replacement = client.post(
+        "/api/v1/employees",
+        json={"name": "Priya", "role": "Barista", "skills": [], "hourly_pay": 30},
+    ).json()
+    shift = _seed_shift(client)
+    task = client.post(
+        "/api/v1/tasks",
+        json={
+            "title": "Open cafe",
+            "task_date": shift["shift_date"],
+            "start_time": "08:00",
+            "end_time": "09:00",
+            "employee_id": primary["id"],
+            "criticality": "high",
+        },
+    )
+    assert task.status_code == 201
+    first = client.post(
+        "/api/v1/optimize",
+        json={"start_date": "2026-10-20", "end_date": "2026-10-26"},
+    ).json()
+    client.post("/api/v1/schedule/publish", json={"schedule_id": first["schedule_id"]})
+
+    leave = client.post(
+        "/api/v1/leave",
+        json={
+            "employee_id": primary["id"],
+            "start_date": "2026-10-20",
+            "end_date": "2026-10-20",
+            "category": "sick",
+        },
+    ).json()
+    assert client.post(f"/api/v1/leave/{leave['id']}/approve").status_code == 200
+    reoptimized = client.post("/api/v1/reoptimize")
+    assert reoptimized.status_code == 200
+
+    diff = client.get("/api/v1/schedule/diff")
+    assert diff.status_code == 200
+    body = diff.json()
+    assert body["from_reference"]["version"] == 1
+    assert body["to_reference"]["label"] == "Current draft"
+    assert any(item["change_type"] == "employee_replaced" for item in body["changes"])
+    assert body["task_impacts"][0]["task_id"] == task.json()["id"]
+    assert body["task_impacts"][0]["requires_review"] is True
+    assert "remains assigned" in body["task_impacts"][0]["explanation"]
+
+
+def test_version_diff_compares_published_snapshots(client):
+    _seed_employee(client)
+    _seed_shift(client)
+    first = client.post(
+        "/api/v1/optimize",
+        json={"start_date": "2026-10-20", "end_date": "2026-10-26"},
+    ).json()
+    client.post("/api/v1/schedule/publish", json={"schedule_id": first["schedule_id"]})
+    _seed_shift(client, "2026-10-21")
+    second = client.post(
+        "/api/v1/optimize",
+        json={"start_date": "2026-10-20", "end_date": "2026-10-26"},
+    ).json()
+    client.post("/api/v1/schedule/publish", json={"schedule_id": second["schedule_id"]})
+
+    diff = client.get("/api/v1/schedule/versions/2/diff", params={"against_version": 1})
+    assert diff.status_code == 200
+    assert diff.json()["from_reference"]["version"] == 1
+    assert diff.json()["to_reference"]["version"] == 2
+    assert any(item["change_type"] == "assignment_added" for item in diff.json()["changes"])
+
+
 def test_stale_schedule_cannot_be_published(client):
     employee = _seed_employee(client)
     _seed_shift(client)

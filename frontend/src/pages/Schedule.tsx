@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarDays, Download, LoaderCircle, Sparkles } from 'lucide-react';
-import { downloadPublishedSchedule, getPublishedSchedule, getScheduleVersions, optimizeSchedule, publishSchedule } from '../api';
+import { AlertTriangle, CalendarDays, CheckCircle2, Download, Eye, History, LoaderCircle, Sparkles } from 'lucide-react';
+import { downloadPublishedSchedule, getCurrentScheduleDiff, getPublishedSchedule, getScheduleVersionDiff, getScheduleVersions, optimizeSchedule, publishSchedule } from '../api';
 import { useCurrentSchedule, useEmployees, useWorkspace } from '../hooks';
 import ScheduleDemandSetup from '../components/ScheduleDemandSetup';
+import SchedulingCopilot from '../components/SchedulingCopilot';
 import type { CSSProperties } from 'react';
-import type { Assignment, CurrentSchedule, Shift } from '../types';
+import type { Assignment, CurrentSchedule, ScheduleDiff, Shift } from '../types';
 import { toDateStr, mondayOf } from '../schedule';
 
 const EMPTY_SHIFTS: Shift[] = [];
@@ -26,6 +27,10 @@ export default function Schedule() {
   const [exporting, setExporting] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'calendar' | 'coverage'>('grid');
   const [selectedShiftId, setSelectedShiftId] = useState<string | null>(null);
+  const [diff, setDiff] = useState<ScheduleDiff | null>(null);
+  const [diffTitle, setDiffTitle] = useState<string | null>(null);
+  const [diffLoading, setDiffLoading] = useState(false);
+  const [diffError, setDiffError] = useState<string | null>(null);
 
   const loadPublication = useCallback(async () => {
     setPublicationLoading(true);
@@ -107,6 +112,23 @@ export default function Schedule() {
     }
   }
 
+  async function loadDiff(
+    loader: () => Promise<ScheduleDiff>,
+    title: string,
+  ) {
+    setDiffLoading(true);
+    setDiffError(null);
+    setDiffTitle(title);
+    try {
+      setDiff(await loader());
+    } catch (error: unknown) {
+      setDiff(null);
+      setDiffError(error instanceof Error ? error.message : 'Could not load schedule changes.');
+    } finally {
+      setDiffLoading(false);
+    }
+  }
+
   async function exportPublishedSchedule() {
     setExporting(true);
     setRunError(null);
@@ -137,6 +159,7 @@ export default function Schedule() {
       <header className="op-heading">
         <div><h1>Schedule workspace</h1><p className="op-description">Scan assignments, coverage, and the employee-facing publication state in one place.</p></div>
       </header>
+      <SchedulingCopilot onConfirmed={reload} />
       <section aria-label="Schedule generation" className="op-panel flex flex-wrap items-center justify-between gap-4 p-3">
         <div className="op-segmented" role="tablist" aria-label="Schedule view mode">
           {(['grid', 'calendar', 'coverage'] as const).map((mode) => <button key={mode} type="button" role="tab" aria-selected={viewMode === mode} onClick={() => setViewMode(mode)} className="op-segment capitalize">{mode[0].toUpperCase() + mode.slice(1)}</button>)}
@@ -165,8 +188,11 @@ export default function Schedule() {
           </div>
           <div className="flex flex-wrap gap-2"><button type="button" onClick={() => void exportPublishedSchedule()} disabled={exporting || !publication?.has_published} className="op-secondary">{exporting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}{exporting ? 'Exporting…' : 'Export CSV'}</button><button type="button" onClick={() => void publishCurrentSchedule()} disabled={publishing || isStale || !schedule} className="op-primary">{publishing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}{publishing ? 'Publishing…' : 'Publish schedule'}</button></div>
         </div>
-        {publicationVersions.length > 0 && <details className="mt-3 border-t border-outline-variant/30 pt-3"><summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-primary">Publication history</summary><ul className="mt-2 space-y-1 text-xs text-on-surface-variant">{publicationVersions.map((version) => <li key={version.id}>v{version.version} · {version.published_by_name} · {formatTimestamp(version.published_at)}{version.is_current ? ' · active' : ''}</li>)}</ul></details>}
+        {publicationVersions.length > 0 && <details className="mt-3 border-t border-outline-variant/30 pt-3"><summary className="flex cursor-pointer items-center gap-2 text-xs font-semibold uppercase tracking-wide text-primary"><History className="h-3.5 w-3.5" />Publication history</summary><ul className="mt-2 space-y-2 text-xs text-on-surface-variant">{publicationVersions.map((version) => <li key={version.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-container-low p-2"><span>v{version.version} · {version.published_by_name} · {formatTimestamp(version.published_at)}{version.is_current ? ' · active' : ''}</span><button type="button" className="inline-flex items-center gap-1 font-semibold text-primary underline" onClick={() => void loadDiff(() => getScheduleVersionDiff(version.version), `Changes in published version ${version.version}`)}><Eye className="h-3 w-3" />View changes</button></li>)}</ul></details>}
+        {schedule && publication?.has_published && publication.publication?.schedule.id !== schedule.id && <button type="button" className="mt-3 inline-flex items-center gap-2 text-xs font-semibold text-primary underline" onClick={() => void loadDiff(getCurrentScheduleDiff, 'Draft changes since the current published schedule')}><Eye className="h-3.5 w-3.5" />Preview draft changes before publishing</button>}
       </section>}
+
+      {(diffLoading || diffError || diff) && <DiffPanel diff={diff} title={diffTitle ?? 'Schedule changes'} loading={diffLoading} error={diffError} currency={workspace?.currency} />}
 
       {schedule?.metrics && <section aria-label="Schedule metrics" className="op-metrics">
          <Metric label="Staff cost" value={formatCurrency(schedule.metrics.total_labor_cost, workspace?.currency)} />
@@ -216,6 +242,33 @@ export default function Schedule() {
 
 function Metric({ label, value }: { label: string; value: string }) {
   return <div className="op-metric"><p className="op-metric-label">{label}</p><p className="op-metric-value">{value}</p></div>;
+}
+
+function DiffPanel({
+  diff,
+  title,
+  loading,
+  error,
+  currency,
+}: {
+  diff: ScheduleDiff | null;
+  title: string;
+  loading: boolean;
+  error: string | null;
+  currency?: string;
+}) {
+  return <section aria-label="Schedule change preview" className="op-panel p-[18px]">
+    <div className="flex items-start justify-between gap-3"><div><p className="op-eyebrow">Change review</p><h2 className="mt-1 text-[17px] font-bold tracking-tight">{title}</h2><p className="mt-1 text-xs text-muted">Review the schedule and task consequences before sharing the new plan.</p></div>{diff && !diff.has_changes && <CheckCircle2 className="h-5 w-5 text-primary" aria-label="No changes" />}</div>
+    {loading && <div className="mt-4 flex items-center gap-2 text-sm text-muted"><LoaderCircle className="h-4 w-4 animate-spin" />Loading verified changes…</div>}
+    {error && <p role="alert" className="mt-4 rounded-lg bg-error-container p-3 text-sm text-on-error-container">{error}</p>}
+    {diff && !loading && <>
+      <div className="mt-4 grid gap-2 md:grid-cols-3">{diff.summary.map((item) => <p key={item} className="rounded-lg bg-surface-container-low p-3 text-xs text-on-surface">{item}</p>)}</div>
+      {diff.changes.length > 0 && <div className="mt-4"><h3 className="text-xs font-bold uppercase tracking-wide text-primary">Schedule changes</h3><ul className="mt-2 space-y-2">{diff.changes.map((change, index) => <li key={`${change.shift_id}-${change.assigned_date}-${index}`} className="rounded-lg border border-outline-variant/40 p-3 text-xs"><p className="font-semibold text-on-surface">{change.shift_name} · {formatDay(change.assigned_date)}</p><p className="mt-1 text-on-surface-variant">{change.explanation}</p>{change.old_start_time !== change.new_start_time || change.old_end_time !== change.new_end_time ? <p className="mt-1 text-muted">{formatTimeRange(change.old_start_time, change.old_end_time)} → {formatTimeRange(change.new_start_time, change.new_end_time)}</p> : null}</li>)}</ul></div>}
+      {diff.task_impacts.length > 0 && <div className="mt-4"><h3 className="text-xs font-bold uppercase tracking-wide text-primary">Task impact</h3><ul className="mt-2 space-y-2">{diff.task_impacts.map((task) => <li key={task.task_id} className={`rounded-lg p-3 text-xs ${task.requires_review ? 'bg-warning-soft text-warning' : 'bg-surface-container-low text-on-surface'}`}><p className="font-semibold">{task.title} · {task.criticality}</p><p className="mt-1">{task.explanation}</p><p className="mt-1 opacity-80">{task.start_time.slice(0, 5)}–{task.end_time.slice(0, 5)} · {task.employee_name ?? 'Unassigned'}{task.requires_review ? ' · Manager review required' : ''}</p></li>)}</ul></div>}
+      <div className="mt-4 border-t border-line pt-3 text-xs text-muted">{formatDelta('Labor cost', diff.labor_cost_delta, currency, true)} · {formatDelta('Hours', diff.total_hours_delta, undefined, false)} · {formatDelta('Covered shifts', diff.covered_shifts_delta, undefined, false)}</div>
+      {diff.explanation.length > 0 && <details className="mt-3"><summary className="cursor-pointer text-xs font-semibold text-primary">Why this changed</summary><ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-on-surface-variant">{diff.explanation.map((item) => <li key={item}>{item}</li>)}</ul></details>}
+    </>}
+  </section>;
 }
 
 function InspectorRow({ label, value }: { label: string; value: string }) {
@@ -297,4 +350,15 @@ function formatCurrency(value: number, currency = 'INR'): string {
   } catch {
     return `${currency} ${value.toFixed(2)}`;
   }
+}
+
+function formatTimeRange(start: string | null, end: string | null): string {
+  if (!start || !end) return 'Not scheduled';
+  return `${start.slice(0, 5)}–${end.slice(0, 5)}`;
+}
+
+function formatDelta(label: string, value: number | null, currency: string | undefined, money: boolean): string {
+  if (value === null) return `${label}: —`;
+  const formatted = money ? formatCurrency(value, currency) : value.toFixed(2);
+  return `${label}: ${value > 0 ? '+' : ''}${formatted}`;
 }

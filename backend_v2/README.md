@@ -54,6 +54,17 @@ Configuration variables:
 - `OPTISHIFT_AUTH_REQUIRED`
 - `OPTISHIFT_SESSION_TTL_HOURS`
 
+The Schedule page includes the first Scheduling Co-pilot intake slice. Manager
+instructions such as `No overtime this week` are interpreted into a transparent
+temporary rule proposal. The proposal must be reviewed and confirmed before it
+is persisted; confirmed directives are applied to matching schedule windows,
+audited, and captured in the generated schedule snapshot. The Co-pilot does not
+publish schedules or alter permanent workspace rules.
+
+It also previews pasted CSV/TSV workforce data with common employee, role, pay,
+skills, and availability columns. Rows and validation warnings are shown before
+the manager confirms the import. Image/OCR ingestion is not part of this slice.
+
 ## Local staging rehearsal
 
 Phase 2 can be rehearsed without OCI using

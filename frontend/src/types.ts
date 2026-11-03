@@ -271,6 +271,7 @@ export interface ScheduleInputSnapshot {
   requirements: StaffingRequirement[];
   rules: SchedulingRules;
   leave_requests: LeaveRequest[];
+  temporary_directives?: TemporarySchedulingDirective[];
 }
 
 export interface ScheduleResponse {
@@ -302,6 +303,124 @@ export interface SchedulePublicationEnvelope {
 export interface SchedulePublishResponse {
   publication: SchedulePublication;
   already_published: boolean;
+}
+
+export interface ScheduleDiffReference {
+  version: number | null;
+  label: string;
+  schedule_id: string | null;
+  published_at: string | null;
+  published_by_name: string | null;
+}
+
+export type ScheduleChangeType =
+  | 'assignment_added'
+  | 'assignment_removed'
+  | 'employee_replaced'
+  | 'shift_changed';
+
+export interface ScheduleChange {
+  change_type: ScheduleChangeType;
+  assigned_date: string;
+  shift_id: string;
+  shift_name: string;
+  old_employee_id: string | null;
+  old_employee_name: string | null;
+  new_employee_id: string | null;
+  new_employee_name: string | null;
+  old_start_time: string | null;
+  old_end_time: string | null;
+  new_start_time: string | null;
+  new_end_time: string | null;
+  explanation: string;
+}
+
+export interface ScheduleTaskImpact {
+  task_id: string;
+  title: string;
+  task_date: string;
+  start_time: string;
+  end_time: string;
+  employee_id: string | null;
+  employee_name: string | null;
+  criticality: TaskCriticality;
+  impact_type: string;
+  requires_review: boolean;
+  explanation: string;
+}
+
+export interface ScheduleDiff {
+  from_reference: ScheduleDiffReference;
+  to_reference: ScheduleDiffReference;
+  changes: ScheduleChange[];
+  task_impacts: ScheduleTaskImpact[];
+  metrics_before: OptimizationMetrics | null;
+  metrics_after: OptimizationMetrics | null;
+  labor_cost_delta: number | null;
+  total_hours_delta: number | null;
+  covered_shifts_delta: number | null;
+  summary: string[];
+  explanation: string[];
+  has_changes: boolean;
+}
+
+export type CopilotDirectiveType =
+  | 'allow_overtime'
+  | 'max_hours_per_day'
+  | 'minimum_rest_hours'
+  | 'max_shifts_per_day';
+
+export interface TemporarySchedulingDirectiveDraft {
+  directive_type: CopilotDirectiveType;
+  value: boolean | number;
+  start_date: string;
+  end_date: string;
+  summary: string;
+}
+
+export interface CopilotInterpretation {
+  status: 'ready' | 'needs_clarification' | 'unsupported';
+  source_text: string;
+  summary: string;
+  explanation: string[];
+  clarification: string | null;
+  directive: TemporarySchedulingDirectiveDraft | null;
+}
+
+export interface TemporarySchedulingDirective extends TemporarySchedulingDirectiveDraft {
+  id: string;
+  source_text: string;
+  status: 'active' | 'revoked';
+  created_at: string;
+  created_by_user_id: string | null;
+  created_by_name: string;
+  revoked_at: string | null;
+}
+
+export interface EmployeeImportRow {
+  name: string;
+  role: string;
+  skills: string[];
+  hourly_pay: number;
+  max_weekly_hours: number;
+  availability: Availability[];
+  status: 'active' | 'inactive';
+}
+
+export interface EmployeeImportPreview {
+  status: 'ready' | 'needs_review' | 'invalid';
+  source_name: string | null;
+  detected_columns: string[];
+  rows: EmployeeImportRow[];
+  row_errors: string[];
+  warnings: string[];
+  summary: string;
+}
+
+export interface EmployeeImportResponse {
+  imported: Employee[];
+  count: number;
+  source_name: string | null;
 }
 
 // ---------------------------------------------------------------------------

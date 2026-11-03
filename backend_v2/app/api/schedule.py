@@ -14,6 +14,7 @@ from app.models.schedule import (
     SchedulePublishRequest,
     SchedulePublishResponse,
     ScheduleVersionSummary,
+    ScheduleDiff,
 )
 from app.services.schedule_service import ScheduleService
 
@@ -29,6 +30,7 @@ def _service(request: Request) -> ScheduleService:
         request.app.state.domain_repository,
         request.app.state.schedule_repository,
         request.app.state.leave_repository,
+        request.app.state.directive_repository,
     )
 
 
@@ -45,6 +47,20 @@ def get_published_schedule(request: Request) -> SchedulePublicationEnvelope:
 @router.get("/schedule/versions", response_model=list[ScheduleVersionSummary])
 def list_schedule_versions(request: Request) -> list[ScheduleVersionSummary]:
     return _service(request).list_published_versions()
+
+
+@router.get("/schedule/diff", response_model=ScheduleDiff)
+def diff_current_schedule(request: Request) -> ScheduleDiff:
+    return _service(request).diff_current_against_published()
+
+
+@router.get("/schedule/versions/{version_number}/diff", response_model=ScheduleDiff)
+def diff_schedule_version(
+    version_number: int,
+    request: Request,
+    against_version: int | None = None,
+) -> ScheduleDiff:
+    return _service(request).diff_version(version_number, against_version)
 
 
 @router.get("/schedule/versions/{version_number}", response_model=SchedulePublication)

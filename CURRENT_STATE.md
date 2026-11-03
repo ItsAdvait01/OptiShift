@@ -164,6 +164,25 @@ Current work:
 - Local staging runtime is currently available on API `127.0.0.1:8002` and
   PostgreSQL `127.0.0.1:55433`; its named volume is preserved. Credentials are
   kept in the ignored `backend_v2/.env.local-staging` file.
+- Schedule change review — the backend now compares the current draft with the
+  published schedule or compares two immutable published versions. It returns
+  assignment changes, cost/hour/coverage deltas, explanations, and task-impact
+  findings using captured task snapshots. The Schedule page exposes draft
+  preview, publication-history “View changes,” and explicit task-review flags.
+- Scheduling Co-pilot intake — manager-only natural-language interpretation and
+  confirmation now support temporary overtime, daily-hours, rest, and
+  daily-shift-count rules. Interpretation does not mutate data; confirmation
+  persists an audited directive with an explicit date/week scope. Effective
+  directives are applied by the backend optimizer and captured in schedule
+  input snapshots. The Schedule page includes the review-and-confirm panel.
+- Workforce import — the Schedule Co-pilot now previews pasted CSV/TSV employee
+  data, normalizes common column aliases, parses skills and day/time
+  availability, reports row-level errors, and requires explicit confirmation
+  before creating roster records. Image/OCR ingestion remains future work.
+- Floci cloud rehearsal — future cloud integration tests will use Floci OCI first
+  (`localhost:4599`) and Floci AWS later (`localhost:4566`) for no-bill local
+  Object Storage, queue, secrets, encryption, and provider-comparison labs.
+  Floci is not running and does not replace real OCI staging.
 
 Next phases:
  - Production setup Phase 1: **passed** local PostgreSQL, migration, dual-engine,
@@ -196,6 +215,12 @@ Current schedule (P05 frontend / B04 clean backend):
 - B07/redesign tests: backend_v2 78 passed; frontend 102 passed across 17 test
   files; frontend typecheck/build passed; lint passed with fifteen React
   reactivity warnings and no errors.
+- Latest schedule-review verification: backend_v2 **83 passed** and frontend
+  **104 passed**; frontend production build passed.
+- Latest Co-pilot verification: backend_v2 **87 passed** and frontend **107
+  passed**; frontend production build passed.
+- Latest workforce-import verification: backend_v2 **89 passed** and frontend
+  **109 passed**; frontend production build passed.
 
 Comparison and demo (B05): workspace comparisons use the schedule's captured
 inputs and are hidden when that schedule is stale or superseded. Demo fixture,

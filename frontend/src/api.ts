@@ -23,6 +23,7 @@ import type {
   ScheduleResponse,
   SchedulePublicationEnvelope,
   SchedulePublishResponse,
+  ScheduleDiff,
   ScheduleVersionSummary,
   Shift,
   ShiftCreate,
@@ -44,6 +45,11 @@ import type {
   WorkspaceInvitationCreated,
   WorkspaceMembership,
   WorkspaceRole,
+  CopilotInterpretation,
+  TemporarySchedulingDirective,
+  EmployeeImportPreview,
+  EmployeeImportResponse,
+  EmployeeImportRow,
 } from './types';
 
 export { ApiError };
@@ -436,6 +442,63 @@ export async function getPublishedSchedule(): Promise<SchedulePublicationEnvelop
 
 export async function getScheduleVersions(): Promise<ScheduleVersionSummary[]> {
   return request<ScheduleVersionSummary[]>('/api/v1/schedule/versions');
+}
+
+export async function getCurrentScheduleDiff(): Promise<ScheduleDiff> {
+  return request<ScheduleDiff>('/api/v1/schedule/diff');
+}
+
+export async function getScheduleVersionDiff(
+  version: number,
+  againstVersion?: number,
+): Promise<ScheduleDiff> {
+  const query = againstVersion === undefined ? '' : `?against_version=${encodeURIComponent(againstVersion)}`;
+  return request<ScheduleDiff>(`/api/v1/schedule/versions/${encodeURIComponent(version)}/diff${query}`);
+}
+
+export async function interpretSchedulingCopilot(text: string): Promise<CopilotInterpretation> {
+  return request<CopilotInterpretation>('/api/v1/copilot/interpret', {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  });
+}
+
+export async function confirmSchedulingDirective(
+  sourceText: string,
+  directive: CopilotInterpretation['directive'],
+): Promise<TemporarySchedulingDirective> {
+  if (!directive) throw new ApiError(422, 'There is no confirmed directive to apply.');
+  return request<TemporarySchedulingDirective>('/api/v1/copilot/directives', {
+    method: 'POST',
+    body: JSON.stringify({ source_text: sourceText, directive }),
+  });
+}
+
+export async function getTemporarySchedulingDirectives(): Promise<TemporarySchedulingDirective[]> {
+  return request<TemporarySchedulingDirective[]>('/api/v1/copilot/directives');
+}
+
+export async function revokeSchedulingDirective(directiveId: string): Promise<TemporarySchedulingDirective> {
+  return request<TemporarySchedulingDirective>(`/api/v1/copilot/directives/${encodeURIComponent(directiveId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function previewEmployeeImport(content: string, sourceName?: string): Promise<EmployeeImportPreview> {
+  return request<EmployeeImportPreview>('/api/v1/copilot/employees/import/preview', {
+    method: 'POST',
+    body: JSON.stringify({ content, source_name: sourceName }),
+  });
+}
+
+export async function confirmEmployeeImport(
+  rows: EmployeeImportRow[],
+  sourceName?: string,
+): Promise<EmployeeImportResponse> {
+  return request<EmployeeImportResponse>('/api/v1/copilot/employees/import/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ rows, source_name: sourceName }),
+  });
 }
 
 export async function publishSchedule(scheduleId: string): Promise<SchedulePublishResponse> {

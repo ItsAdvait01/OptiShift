@@ -25,6 +25,7 @@ from app.api.shift_templates import router as shift_templates_router
 from app.api.shifts import router as shifts_router
 from app.api.tasks import router as tasks_router
 from app.api.workspace import router as workspace_router
+from app.api.copilot import router as copilot_router
 from app.core.config import Settings
 from app.core.auth import require_auth_context
 from app.core.errors import InvalidReference, ResourceConflict, ResourceNotFound
@@ -37,6 +38,7 @@ from app.data.migrations import run_postgres_migrations
 from app.data.comparison_repository import ComparisonRepository
 from app.data.schedule_repository import ScheduleRepository
 from app.data.workspace_repository import WorkspaceRepository
+from app.data.directive_repository import DirectiveRepository
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -59,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         session_ttl_hours=configured.session_ttl_hours,
     )
     compliance_repository = ComplianceRepository(database_target)
+    directive_repository = DirectiveRepository(database_target)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -73,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         schedule_repository.initialize()
         comparison_repository.initialize()
         leave_repository.initialize()
+        directive_repository.initialize()
         yield
 
     app = FastAPI(
@@ -89,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.schedule_repository = schedule_repository
     app.state.comparison_repository = comparison_repository
     app.state.leave_repository = leave_repository
+    app.state.directive_repository = directive_repository
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(configured.cors_origins),
@@ -136,6 +141,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(comparison_router, dependencies=protected)
     app.include_router(demo_router, dependencies=protected)
     app.include_router(leave_router, dependencies=protected)
+    app.include_router(copilot_router)
 
     @app.exception_handler(ResourceNotFound)
     async def not_found(_: Request, error: ResourceNotFound) -> JSONResponse:

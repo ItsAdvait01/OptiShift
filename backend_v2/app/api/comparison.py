@@ -16,8 +16,9 @@ router = APIRouter(
 
 def _service(request: Request) -> ComparisonService:
     return ComparisonService(request.app.state.comparison_repository, request.app.state.domain_repository,
-                             request.app.state.schedule_repository, request.app.state.workspace_repository,
-                             request.app.state.leave_repository)
+                              request.app.state.schedule_repository, request.app.state.workspace_repository,
+                              request.app.state.leave_repository,
+                              request.app.state.directive_repository)
 
 
 @router.get("/comparison", response_model=ComparisonEnvelope)

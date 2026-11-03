@@ -18,6 +18,8 @@ import {
   getOwnSchedule,
   getPublishedSchedule,
   getScheduleVersions,
+  getCurrentScheduleDiff,
+  getScheduleVersionDiff,
   publishSchedule,
   downloadPublishedSchedule,
   logout,
@@ -56,7 +58,14 @@ import {
   storeAccessToken,
   setActiveWorkspaceId,
   createOwnLeave,
+  interpretSchedulingCopilot,
+  confirmSchedulingDirective,
+  getTemporarySchedulingDirectives,
+  revokeSchedulingDirective,
+  previewEmployeeImport,
+  confirmEmployeeImport,
 } from './api';
+import type { CopilotInterpretation, EmployeeImportPreview } from './types';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -357,6 +366,19 @@ describe('schedule publication API', () => {
     expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ schedule_id: 'schedule/1' });
   });
 
+  it('loads draft and historical schedule diffs through the backend', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ has_changes: true, changes: [], task_impacts: [] }))
+      .mockResolvedValueOnce(jsonResponse({ has_changes: false, changes: [], task_impacts: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getCurrentScheduleDiff();
+    await getScheduleVersionDiff(2, 1);
+
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/schedule/diff');
+    expect(fetchMock.mock.calls[1][0]).toContain('/api/v1/schedule/versions/2/diff?against_version=1');
+  });
+
   it('downloads the published schedule as a CSV blob', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('schedule_version,employee_name\n1,Rahul\n', {
       status: 200,
@@ -367,6 +389,73 @@ describe('schedule publication API', () => {
     const blob = await downloadPublishedSchedule();
     expect(blob.type).toBe('text/csv');
     expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/schedule/published/export');
+  });
+});
+
+describe('Scheduling Co-pilot API', () => {
+  it('interprets a request and confirms only the reviewed directive', async () => {
+    const interpretation: CopilotInterpretation = {
+      status: 'ready',
+      source_text: 'No overtime this week',
+      summary: 'Do not allow overtime.',
+      explanation: [],
+      clarification: null,
+      directive: {
+        directive_type: 'allow_overtime',
+        value: false,
+        start_date: '2026-11-02',
+        end_date: '2026-11-08',
+        summary: 'Do not allow overtime',
+      },
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse(interpretation))
+      .mockResolvedValueOnce(jsonResponse({ id: 'directive-1', ...interpretation.directive }, 201));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(interpretSchedulingCopilot('No overtime this week')).resolves.toEqual(interpretation);
+    await confirmSchedulingDirective('No overtime this week', interpretation.directive);
+
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/copilot/interpret');
+    expect(fetchMock.mock.calls[1][0]).toContain('/api/v1/copilot/directives');
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      source_text: 'No overtime this week',
+      directive: interpretation.directive,
+    });
+  });
+
+  it('lists and revokes temporary rules', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(jsonResponse({ id: 'directive/1', status: 'revoked' }));
+    vi.stubGlobal('fetch', fetchMock);
+    await getTemporarySchedulingDirectives();
+    await revokeSchedulingDirective('directive/1');
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/copilot/directives');
+    expect(fetchMock.mock.calls[1][0]).toContain('/api/v1/copilot/directives/directive%2F1');
+    expect(fetchMock.mock.calls[1][1].method).toBe('DELETE');
+  });
+
+  it('previews and confirms workforce imports through the review boundary', async () => {
+    const preview: EmployeeImportPreview = {
+      status: 'ready', source_name: 'team.csv', detected_columns: ['name', 'role', 'hourly_pay'],
+      rows: [{ name: 'Rahul', role: 'Barista', skills: [], hourly_pay: 20, max_weekly_hours: 40, availability: [], status: 'active' }],
+      row_errors: [], warnings: [], summary: 'Found 1 valid employee row(s).',
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse(preview))
+      .mockResolvedValueOnce(jsonResponse({ imported: [{ id: 'employee-1', name: 'Rahul' }], count: 1, source_name: 'team.csv' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await previewEmployeeImport('name,role,hourly_pay\nRahul,Barista,20', 'team.csv');
+    await confirmEmployeeImport([...preview.rows], 'team.csv');
+
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/copilot/employees/import/preview');
+    expect(fetchMock.mock.calls[1][0]).toContain('/api/v1/copilot/employees/import/confirm');
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      rows: preview.rows,
+      source_name: 'team.csv',
+    });
   });
 });
 

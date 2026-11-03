@@ -70,6 +70,13 @@ describe the original backend only. B01 through B06 currently implement:
 - `GET /api/v1/schedule/versions` and `GET
   /api/v1/schedule/versions/{version}` — read publication history and a
   historical immutable snapshot.
+- `GET /api/v1/schedule/diff` — compares the current generated draft with the
+  current published version. It returns assignment changes, metric deltas,
+  explanations, and task-impact findings from the captured schedule snapshots.
+- `GET /api/v1/schedule/versions/{version}/diff?against_version={version}` —
+  compares two immutable published versions. When `against_version` is omitted,
+  the immediately preceding version is used; version 1 compares against an
+  empty initial publication.
 - `POST /api/v1/schedule/publish` — publishes only the current, fresh,
   optimal generated schedule. Publishing is idempotent for the same schedule,
   increments the workspace version, and records `schedule.published` activity.
@@ -77,6 +84,42 @@ describe the original backend only. B01 through B06 currently implement:
 - `GET /api/v1/schedule/published/export` — downloads the current published
   snapshot as a workspace-scoped CSV attachment. It returns HTTP 409 when no
   schedule has been published and uses `Cache-Control: no-store`.
+
+Schedule diffs are backend-owned. They do not generate assignments or move
+tasks. A task impact identifies affected employee-day work, time overlap, or a
+task left with an employee removed from a shift; `requires_review` tells the
+manager whether explicit review is needed before publishing.
+
+Scheduling Co-pilot intake adds:
+
+- `POST /api/v1/copilot/interpret` — interprets a manager's natural-language
+  request into a supported temporary rule proposal. It never writes data. It
+  returns `ready`, `needs_clarification`, or `unsupported` and always includes
+  the proposed date scope when one is understood.
+- `GET /api/v1/copilot/directives` — lists active temporary rules.
+- `POST /api/v1/copilot/directives` — confirms and persists one reviewed
+  temporary rule. The rule is audited and does not change the permanent Rules
+  profile.
+- `DELETE /api/v1/copilot/directives/{id}` — revokes an active temporary rule.
+
+The first supported directives are overtime permission, maximum daily hours,
+minimum rest hours, and maximum shifts per day. A directive applies to schedule
+windows fully contained by its date range; the generated schedule snapshot
+records the active directives and effective rules for auditability.
+
+Employee import adds:
+
+- `POST /api/v1/copilot/employees/import/preview` — parses pasted CSV/TSV
+  workforce data without writing it. It returns normalized rows, detected
+  columns, row-level errors, warnings, and parsed availability windows.
+- `POST /api/v1/copilot/employees/import/confirm` — creates only the reviewed
+  rows supplied by the manager. The request runs in the normal transaction and
+  emits one audited import event; a failed row rolls back the whole import.
+
+The first import format supports `name`, `role`, and `hourly_pay`, with optional
+`max_weekly_hours`, `skills`, `availability`, and `status`. Availability uses
+entries such as `Mon 09:00-17:00; Tue 09:00-17:00`. No image/OCR claim is made
+by this contract yet.
 - `POST /api/v1/comparison` builds a deterministic first-fit baseline from the
   current schedule's captured input snapshot and returns signed deltas.
 - `GET /api/v1/comparison` returns a comparison only while its optimized

@@ -8,6 +8,7 @@ from app.core.errors import InvalidReference, ResourceConflict, ResourceNotFound
 from app.data.domain_repository import DomainRepository
 from app.data.leave_repository import LeaveRepository
 from app.data.schedule_repository import ScheduleRepository
+from app.data.directive_repository import DirectiveRepository
 from app.models.domain import DatedShift, Employee, StaffingRequirement, Task
 from app.models.leave import (
     AssignmentChange,
@@ -29,8 +30,9 @@ from app.services.schedule_service import ScheduleService
 
 class LeaveService:
     def __init__(self, domain: DomainRepository, leaves: LeaveRepository,
-                 schedules: ScheduleRepository) -> None:
-        self.domain, self.leaves, self.schedules = domain, leaves, schedules
+                 schedules: ScheduleRepository,
+                 directives: DirectiveRepository | None = None) -> None:
+        self.domain, self.leaves, self.schedules, self.directives = domain, leaves, schedules, directives
 
     def list(self) -> list[LeaveRequest]:
         return self.leaves.list()
@@ -122,7 +124,7 @@ class LeaveService:
         before = self.schedules.get_current()
         if before is None:
             raise ResourceConflict("A current schedule is required before re-optimization.")
-        result = ScheduleService(self.domain, self.schedules, self.leaves).generate(
+        result = ScheduleService(self.domain, self.schedules, self.leaves, self.directives).generate(
             ScheduleGenerationRequest(
                 start_date=before.input_snapshot.start_date,
                 end_date=before.input_snapshot.end_date,

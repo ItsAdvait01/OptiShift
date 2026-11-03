@@ -10,6 +10,11 @@ import {
   getEmployees,
   getPublishedSchedule,
   getScheduleVersions,
+  getCurrentScheduleDiff,
+  interpretSchedulingCopilot,
+  confirmSchedulingDirective,
+  getTemporarySchedulingDirectives,
+  revokeSchedulingDirective,
   getWorkspace,
   optimizeSchedule,
   publishSchedule,
@@ -26,6 +31,11 @@ vi.mock('../api', async (importOriginal) => {
     getCurrentSchedule: vi.fn(),
     getPublishedSchedule: vi.fn(),
     getScheduleVersions: vi.fn(),
+    getCurrentScheduleDiff: vi.fn(),
+    interpretSchedulingCopilot: vi.fn(),
+    confirmSchedulingDirective: vi.fn(),
+    getTemporarySchedulingDirectives: vi.fn(),
+    revokeSchedulingDirective: vi.fn(),
     getWorkspace: vi.fn(),
     optimizeSchedule: vi.fn(),
     publishSchedule: vi.fn(),
@@ -42,6 +52,8 @@ const mockedGetEmployees = vi.mocked(getEmployees);
 const mockedGetSchedule = vi.mocked(getCurrentSchedule);
 const mockedGetPublished = vi.mocked(getPublishedSchedule);
 const mockedGetVersions = vi.mocked(getScheduleVersions);
+const mockedGetCurrentDiff = vi.mocked(getCurrentScheduleDiff);
+const mockedInterpretCopilot = vi.mocked(interpretSchedulingCopilot);
 const mockedGetWorkspace = vi.mocked(getWorkspace);
 const mockedOptimize = vi.mocked(optimizeSchedule);
 const mockedPublish = vi.mocked(publishSchedule);
@@ -128,6 +140,33 @@ beforeEach(() => {
       schedule: scheduleFor('2026-10-05'),
     },
   });
+  mockedGetCurrentDiff.mockResolvedValue({
+    from_reference: { version: 1, label: 'Published v1', schedule_id: 'published-schedule', published_at: new Date().toISOString(), published_by_name: 'Owner' },
+    to_reference: { version: null, label: 'Current draft', schedule_id: 'draft-schedule', published_at: null, published_by_name: null },
+    changes: [], task_impacts: [], metrics_before: null, metrics_after: null,
+    labor_cost_delta: 0, total_hours_delta: 0, covered_shifts_delta: 0,
+    summary: ['0 schedule change(s) detected.'], explanation: ['No assignment or task impact was detected between these schedule versions.'], has_changes: false,
+  });
+  mockedInterpretCopilot.mockResolvedValue({
+    status: 'ready',
+    source_text: 'No overtime this week',
+    summary: 'Do not allow overtime this week.',
+    explanation: [],
+    clarification: null,
+    directive: { directive_type: 'allow_overtime', value: false, start_date: '2026-11-02', end_date: '2026-11-08', summary: 'Do not allow overtime' },
+  });
+  vi.mocked(confirmSchedulingDirective).mockResolvedValue({
+    id: 'directive-1', source_text: 'No overtime this week', status: 'active',
+    directive_type: 'allow_overtime', value: false, start_date: '2026-11-02', end_date: '2026-11-08',
+    summary: 'Do not allow overtime', created_at: new Date().toISOString(), created_by_user_id: null,
+    created_by_name: 'Owner', revoked_at: null,
+  });
+  vi.mocked(getTemporarySchedulingDirectives).mockResolvedValue([]);
+  vi.mocked(revokeSchedulingDirective).mockResolvedValue({
+    id: 'directive-1', source_text: 'No overtime this week', status: 'revoked', directive_type: 'allow_overtime', value: false,
+    start_date: '2026-11-02', end_date: '2026-11-08', summary: 'Do not allow overtime', created_at: new Date().toISOString(),
+    created_by_user_id: null, created_by_name: 'Owner', revoked_at: new Date().toISOString(),
+  });
 });
 
 describe('Schedule with no current schedule', () => {
@@ -212,6 +251,24 @@ describe('Schedule with a current schedule', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Publish schedule' }));
     await waitFor(() => expect(mockedPublish).toHaveBeenCalledWith('sched-1'));
     expect(await screen.findByText(/Schedule published as version 1/)).toBeInTheDocument();
+  });
+
+  it('previews verified changes before publishing a newer draft', async () => {
+    const today = toDateStr(new Date());
+    mockedGetEmployees.mockResolvedValue([employee()]);
+    mockedGetSchedule.mockResolvedValue({ has_schedule: true, schedule: scheduleFor(today, 'draft-schedule'), is_stale: false });
+    mockedGetPublished.mockResolvedValue({
+      has_published: true,
+      publication: {
+        schedule: scheduleFor(today, 'published-schedule'),
+        version: { id: 'v1', version: 1, schedule_id: 'published-schedule', published_at: new Date().toISOString(), published_by_name: 'Owner', published_by_user_id: 'u1', is_current: true },
+      },
+    });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Preview draft changes/i }));
+    expect(await screen.findByRole('region', { name: 'Schedule change preview' })).toHaveTextContent('0 schedule change(s) detected.');
+    expect(mockedGetCurrentDiff).toHaveBeenCalledOnce();
   });
 
   it('formats staff cost using the workspace currency instead of a hardcoded symbol', async () => {

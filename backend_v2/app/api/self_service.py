@@ -74,6 +74,7 @@ def get_own_schedule(
         request.app.state.domain_repository,
         request.app.state.schedule_repository,
         request.app.state.leave_repository,
+        request.app.state.directive_repository,
     )
     publication = service.get_published()
     if not publication.publication:

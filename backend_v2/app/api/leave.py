@@ -22,6 +22,7 @@ def _service(request: Request) -> LeaveService:
         request.app.state.domain_repository,
         request.app.state.leave_repository,
         request.app.state.schedule_repository,
+        request.app.state.directive_repository,
     )
 
 

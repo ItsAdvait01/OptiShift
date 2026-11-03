@@ -9,6 +9,7 @@ from app.data.domain_repository import DomainRepository
 from app.data.schedule_repository import ScheduleRepository
 from app.data.leave_repository import LeaveRepository
 from app.data.workspace_repository import WorkspaceRepository
+from app.data.directive_repository import DirectiveRepository
 from app.core.context import get_workspace_id
 from app.demo.fixture import DEMO_ID, demo_snapshot, get_demo_dataset
 from app.models.comparison import ComparisonEnvelope, DemoDataset, ScheduleComparison
@@ -22,18 +23,19 @@ from app.services.schedule_service import ScheduleService
 class ComparisonService:
     def __init__(self, comparisons: ComparisonRepository, domain: DomainRepository,
                  schedules: ScheduleRepository, workspace: WorkspaceRepository,
-                 leaves: LeaveRepository) -> None:
-        self.comparisons, self.domain, self.schedules, self.workspace, self.leaves = comparisons, domain, schedules, workspace, leaves
+                 leaves: LeaveRepository,
+                 directives: DirectiveRepository | None = None) -> None:
+        self.comparisons, self.domain, self.schedules, self.workspace, self.leaves, self.directives = comparisons, domain, schedules, workspace, leaves, directives
 
     def get_workspace_comparison(self) -> ComparisonEnvelope:
-        current = ScheduleService(self.domain, self.schedules, self.leaves).get_current()
+        current = ScheduleService(self.domain, self.schedules, self.leaves, self.directives).get_current()
         value = self.comparisons.get("workspace", get_workspace_id())
         if not current.has_schedule or current.is_stale or not value or value.optimized.id != current.schedule.id:
             return ComparisonEnvelope(has_comparison=False, comparison=None)
         return ComparisonEnvelope(has_comparison=True, comparison=value)
 
     def create_workspace_comparison(self) -> ComparisonEnvelope:
-        current = ScheduleService(self.domain, self.schedules, self.leaves).get_current()
+        current = ScheduleService(self.domain, self.schedules, self.leaves, self.directives).get_current()
         if not current.has_schedule or current.is_stale:
             raise ResourceConflict("A current, non-stale optimized schedule is required for comparison.")
         schedule = current.schedule

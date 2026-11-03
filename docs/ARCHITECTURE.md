@@ -42,6 +42,20 @@ PuLP 2.8.0 + CBC (PULP_CBC_CMD)
   schedules and input snapshots across restarts; relevant workspace changes
   mark the saved schedule stale, and invalid/infeasible outcomes do not replace
   the last valid result.
+- **Schedule change review**: `ScheduleService` compares immutable published
+  snapshots with a current generated draft or another published version. The
+  diff includes assignment changes, metric deltas, explanations, and task
+  impacts from the snapshots' captured task state. It reports conflicts for
+  manager review; it does not silently reassign tasks or publish schedules.
+- **Scheduling Co-pilot intake**: `CopilotService` converts a narrow,
+  transparent natural-language request into a reviewable temporary directive.
+  Interpretation is separate from confirmation; only confirmed directives are
+  persisted and applied by `ScheduleService`. It is an input boundary, not a
+  second optimizer or an authority that can publish schedules.
+- **Workforce import**: The same Co-pilot boundary previews normalized CSV/TSV
+  employee rows and availability windows before confirmation. Confirmed rows
+  use the existing `DomainService` and request transaction; import parsing never
+  writes directly to persistence.
   Infeasible/error outcomes never overwrite a valid stored schedule.
 - **Data/Storage**: SQLite repositories in `backend_v2/app/data/`. The legacy
   in-memory backend is not part of the product path.
